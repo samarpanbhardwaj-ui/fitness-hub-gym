@@ -1,0 +1,216 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
+
+:root {
+  font-family: 'DM Sans', sans-serif;
+  color: #f3efe7;
+  background: #101113;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select { font: inherit; }
+button {
+  border: 0;
+  border-radius: 10px;
+  background: #c6a66b;
+  color: #171615;
+  padding: 11px 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.app-shell { min-height: 100vh; display: flex; }
+.sidebar {
+  width: 245px;
+  background: #18191b;
+  border-right: 1px solid #34332f;
+  padding: 28px 18px;
+  display: flex;
+  flex-direction: column;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #d8bb80;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+.gym-name {
+  color: #aaa69d;
+  font-size: 12px;
+  margin: 22px 8px 30px;
+}
+.sidebar nav { display: grid; gap: 7px; }
+.sidebar nav button {
+  background: transparent;
+  color: #aaa69d;
+  text-align: left;
+}
+.sidebar nav button.active,
+.sidebar nav button:hover {
+  background: #252629;
+  color: #f3efe7;
+}
+.logout {
+  margin-top: auto;
+  background: transparent;
+  color: #aaa69d;
+}
+.main {
+  flex: 1;
+  padding: 38px;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+}
+header, .panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+h1 {
+  font: 700 36px 'Playfair Display', serif;
+  margin-bottom: 24px;
+}
+h2 { font-size: 18px; }
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #c6a66b;
+  font-weight: 700;
+}
+.secondary {
+  background: #252629;
+  color: #f3efe7;
+  border: 1px solid #34332f;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 10px 0 24px;
+}
+.stat, .panel {
+  background: #1d1e20;
+  border: 1px solid #34332f;
+  border-radius: 16px;
+  padding: 22px;
+}
+.stat-icon { color: #c6a66b; }
+.stat p, .muted {
+  color: #aaa69d;
+  font-size: 13px;
+}
+.stat strong { font-size: 25px; }
+.panel { margin-top: 18px; }
+.panel-head { margin-bottom: 20px; }
+.table-wrap { overflow: auto; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+th, td {
+  padding: 14px 10px;
+  border-bottom: 1px solid #34332f;
+  font-size: 13px;
+}
+th { color: #aaa69d; font-weight: 500; }
+.status {
+  color: #a9c0a3;
+  background: #263027;
+  padding: 5px 9px;
+  border-radius: 20px;
+}
+.item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 0;
+  border-bottom: 1px solid #34332f;
+}
+.item span { color: #aaa69d; font-size: 13px; }
+.notice {
+  background: #332d22;
+  color: #d8bb80;
+  padding: 12px;
+  border-radius: 10px;
+}
+.login, .setup {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.login-card {
+  background: #1d1e20;
+  border: 1px solid #34332f;
+  border-radius: 18px;
+  padding: 30px;
+  width: 100%;
+  max-width: 430px;
+}
+.login-card form, .modal {
+  display: grid;
+  gap: 15px;
+  margin-top: 24px;
+}
+label {
+  display: grid;
+  gap: 7px;
+  color: #aaa69d;
+  font-size: 13px;
+}
+input, select {
+  width: 100%;
+  background: #101113;
+  border: 1px solid #44413a;
+  border-radius: 9px;
+  padding: 12px;
+  color: #f3efe7;
+}
+.error { color: #d99b92; font-size: 13px; }
+.setup {
+  display: block;
+  margin: 0 auto;
+  padding-top: 18vh;
+  max-width: 430px;
+}
+.setup p { color: #aaa69d; }
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #000b;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.modal {
+  background: #1d1e20;
+  border: 1px solid #34332f;
+  border-radius: 16px;
+  padding: 24px;
+  width: min(100%, 460px);
+  margin: 0;
+}
+@media(max-width:850px) {
+  .sidebar { width: 190px; }
+  .main { padding: 24px; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+}
+@media(max-width:600px) {
+  .app-shell { display: block; }
+  .sidebar { width: 100%; padding: 16px; }
+  .gym-name { margin: 10px 4px; }
+  .sidebar nav {
+    display: flex;
+    overflow: auto;
+  }
+  .sidebar nav button { white-space: nowrap; }
+  .logout { margin-top: 10px; }
+  .main { padding: 20px 14px; }
+  h1 { font-size: 30px; }
+  .stat { padding: 15px; }
+  .stat strong { font-size: 20px; }
+  .panel { padding: 16px; }
+}
