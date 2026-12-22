@@ -1,0 +1,362 @@
+import { useEffect, useState } from "react";
+import { supabase, supabaseReady } from "./supabase";
+import {
+  Dumbbell, Users, Wallet, Activity,
+  CalendarCheck, LogOut, Plus, RefreshCw
+} from "lucide-react";
+
+const money = n => new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0
+}).format(Number(n || 0));
+
+export default function App() {
+  const [session, setSession] = useState(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [gym, setGym] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [plans, setPlans] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [attendance, setAttendance] = useState([]);
+  const [tab, setTab] = useState("Overview");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({
+    full_name: "", phone: "", plan_id: "", amount: ""
+  });
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) =>
+      setSession(data.session)
+    );
+    const { data: listener } =
+      supabase.auth.onAuthStateChange((_event, next) =>
+        setSession(next)
+      );
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (session?.user) loadData();
+  }, [session]);
+
+  async function loadData() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const { data: gu, error: ge } = await supabase
+        .from("gym_users")
+        .select("gym_id,role")
+        .eq("user_id", session.user.id)
+        .single();
+      if (ge) throw ge;
+
+      const { data: g, error: gymErr } = await supabase
+        .from("gyms")
+        .select("*")
+        .eq("id", gu.gym_id)
+        .single();
+      if (gymErr) throw gymErr;
+      setGym(g);
+
+      const [m, p, pa, a] = await Promise.all([
+        supabase.from("members").select("*")
+          .eq("gym_id", gu.gym_id)
+          .order("created_at", { ascending: false }),
+        supabase.from("membership_plans").select("*")
+          .eq("gym_id", gu.gym_id),
+        supabase.from("payments").select("*")
+          .eq("gym_id", gu.gym_id)
+          .order("created_at", { ascending: false }),
+        supabase.from("attendance").select("*")
+          .eq("gym_id", gu.gym_id)
+          .order("check_in_at", { ascending: false })
+      ]);
+
+      for (const r of [m, p, pa, a]) {
+        if (r.error) throw r.error;
+      }
+
+      setMembers(m.data || []);
+      setPlans(p.data || []);
+      setPayments(pa.data || []);
+      setAttendance(a.data || []);
+    } catch (e) {
+      setMessage(e.message);
+    }
+    setBusy(false);
+  }
+
+  async function signIn(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    const { error } = await supabase.auth.signInWithPassword({
+      email, password
+    });
+    if (error) setMessage(error.message);
+    setBusy(false);
+  }
+
+  async function addMember(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+
+    try {
+      const plan = plans.find(p => p.id === form.plan_id);
+      if (!plan) throw new Error("Choose a membership plan.");
+
+      const { data: member, error: me } = await supabase
+        .from("members")
+        .insert({
+          gym_id: gym.id,
+          full_name: form.full_name.trim(),
+          phone: form.phone.trim(),
+          status: "active"
+        })
+        .select()
+        .single();
+
+      if (me) throw me;
+
+      const start = new Date();
+      const end = new Date(start);
+      end.setDate(end.getDate() + Number(plan.duration_days || 30));
+
+      const { data: membership, error: mErr } = await supabase
+        .from("memberships")
+        .insert({
+          gym_id: gym.id,
+          member_id: member.id,
+          plan_id: plan.id,
+          start_date: start.toISOString().slice(0, 10),
+          end_date: end.toISOString().slice(0, 10),
+          total_amount: Number(plan.price),
+          amount_paid: 0,
+          status: "active"
+        })
+        .select()
+        .single();
+
+      if (mErr) throw mErr;
+
+      const paid = Number(form.amount || 0);
+      if (paid > 0) {
+        const { error: pe } = await supabase
+          .from("payments")
+          .insert({
+            gym_id: gym.id,
+            member_id: member.id,
+            membership_id: membership.id,
+            amount: paid,
+            payment_method: "cash",
+            payment_date: start.toISOString().slice(0, 10),
+            notes: "Initial payment"
+          });
+
+        if (pe) throw pe;
+
+        const { error: ue } = await supabase
+          .from("memberships")
+          .update({ amount_paid: paid })
+          .eq("id", membership.id);
+
+        if (ue) throw ue;
+      }
+
+      setShowAdd(false);
+      setForm({
+        full_name: "", phone: "", plan_id: "", amount: ""
+      });
+      await loadData();
+    } catch (e) {
+      setMessage(e.message);
+    }
+    setBusy(false);
+  }
+
+  if (!supabaseReady) {
+    return <div className="setup">
+      <h1>FITNESS HUB</h1>
+      <p>Supabase connection is not configured yet.</p>
+      <p>Add your Supabase URL and publishable key to hosting settings.</p>
+    </div>;
+  }
+
+  if (!session) {
+    return <main className="login">
+      <div className="login-card">
+        <div className="brand"><Dumbbell /> FITNESS HUB</div>
+        <p className="eyebrow">GYM MANAGEMENT</p>
+        <h1>Welcome back.</h1>
+        <p className="muted">Sign in to manage your gym.</p>
+        <form onSubmit={signIn}>
+          <label>Email address
+            <input type="email" value={email}
+              onChange={e => setEmail(e.target.value)} required />
+          </label>
+          <label>Password
+            <input type="password" value={password}
+              onChange={e => setPassword(e.target.value)} required />
+          </label>
+          <button disabled={busy}>
+            {busy ? "Signing in..." : "Sign in"}
+          </button>
+        </form>
+        {message && <p className="error">{message}</p>}
+      </div>
+    </main>;
+  }
+
+  const revenue = payments.reduce(
+    (sum, p) => sum + Number(p.amount || 0), 0
+  );
+
+  const nav = [
+    "Overview", "Members", "Plans", "Payments", "Attendance"
+  ];
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><Dumbbell /> FITNESS HUB</div>
+      <div className="gym-name">
+        {gym?.name || "GYM & CARDIO"}
+      </div>
+      <nav>
+        {nav.map(n => <button key={n}
+          className={tab === n ? "active" : ""}
+          onClick={() => setTab(n)}>{n}</button>)}
+      </nav>
+      <button className="logout"
+        onClick={() => supabase.auth.signOut()}>
+        <LogOut size={16} /> Sign out
+      </button>
+    </aside>
+
+    <main className="main">
+      <header>
+        <div>
+          <p className="eyebrow">MANAGEMENT CONSOLE</p>
+          <h1>{tab}</h1>
+        </div>
+        <button className="secondary" onClick={loadData}>
+          <RefreshCw size={16} /> Refresh
+        </button>
+      </header>
+
+      {message && <div className="notice">{message}</div>}
+
+      {tab === "Overview" && <>
+        <section className="stats">
+          <Stat icon={<Users />} label="Total members"
+            value={members.length} />
+          <Stat icon={<Wallet />} label="Collected revenue"
+            value={money(revenue)} />
+          <Stat icon={<Activity />} label="Payments"
+            value={payments.length} />
+          <Stat icon={<CalendarCheck />}
+            label="Attendance records" value={attendance.length} />
+        </section>
+        <section className="panel">
+          <h2>Recent members</h2>
+          <MemberTable rows={members.slice(0, 6)} />
+        </section>
+      </>}
+
+      {tab === "Members" && <section className="panel">
+        <div className="panel-head">
+          <h2>Members</h2>
+          <button onClick={() => setShowAdd(true)}>
+            <Plus size={16} /> Add member
+          </button>
+        </div>
+        <MemberTable rows={members} />
+      </section>}
+
+      {tab === "Plans" && <section className="panel">
+        <h2>Membership plans</h2>
+        {plans.map(p => <div className="item" key={p.id}>
+          <b>{p.name}</b>
+          <span>{money(p.price)} · {p.duration_days} days</span>
+        </div>)}
+        {!plans.length && <p className="muted">No plans found.</p>}
+      </section>}
+
+      {tab === "Payments" && <section className="panel">
+        <h2>Payment history</h2>
+        {payments.map(p => <div className="item" key={p.id}>
+          <b>{money(p.amount)}</b>
+          <span>{p.payment_date} · {p.payment_method}</span>
+        </div>)}
+      </section>}
+
+      {tab === "Attendance" && <section className="panel">
+        <h2>Recent attendance</h2>
+        {attendance.map(a => <div className="item" key={a.id}>
+          <b>{a.member_id}</b>
+          <span>{a.check_in_at || a.created_at}</span>
+        </div>)}
+      </section>}
+    </main>
+
+    {showAdd && <div className="modal-backdrop">
+      <form className="modal" onSubmit={addMember}>
+        <div className="panel-head">
+          <h2>Add member</h2>
+          <button type="button" className="secondary"
+            onClick={() => setShowAdd(false)}>Close</button>
+        </div>
+        <label>Full name
+          <input value={form.full_name}
+            onChange={e => setForm({...form, full_name:e.target.value})}
+            required />
+        </label>
+        <label>Phone number
+          <input value={form.phone}
+            onChange={e => setForm({...form, phone:e.target.value})} />
+        </label>
+        <label>Membership plan
+          <select value={form.plan_id}
+            onChange={e => setForm({...form, plan_id:e.target.value})}
+            required>
+            <option value="">Choose a plan</option>
+            {plans.map(p => <option key={p.id} value={p.id}>
+              {p.name} — {money(p.price)}
+            </option>)}
+          </select>
+        </label>
+        <label>Amount paid now (₹)
+          <input type="number" min="0" value={form.amount}
+            onChange={e => setForm({...form, amount:e.target.value})} />
+        </label>
+        <button disabled={busy}>Save member</button>
+      </form>
+    </div>}
+  </div>;
+}
+
+function Stat({icon, label, value}) {
+  return <div className="stat">
+    <div className="stat-icon">{icon}</div>
+    <p>{label}</p>
+    <strong>{value}</strong>
+  </div>;
+}
+
+function MemberTable({rows}) {
+  return rows.length ? <div className="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Phone</th><th>Status</th></tr></thead>
+      <tbody>{rows.map(m => <tr key={m.id}>
+        <td>{m.full_name || "—"}</td>
+        <td>{m.phone || "—"}</td>
+        <td><span className="status">{m.status || "active"}</span></td>
+      </tr>)}</tbody>
+    </table>
+  </div> : <p className="muted">No members to display.</p>;
+}
