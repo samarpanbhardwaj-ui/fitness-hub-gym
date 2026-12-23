@@ -294,7 +294,7 @@ export default function App() {
             <Plus size={16} /> Add member
           </button>
         </div>
-        <MemberTable rows={members} />
+        <MemberTable rows={members} memberships={memberships} plans={plans} />
       </section>}
 
       {tab === "Plans" && <section className="panel">
@@ -345,7 +345,7 @@ export default function App() {
             required>
             <option value="">Choose a plan</option>
             {plans.map(p => <option key={p.id} value={p.id}>
-              {p.name} — {money(p.price)}
+              {p.plan_name} — {money(p.price)}
             </option>)}
           </select>
         </label>
@@ -367,15 +367,47 @@ function Stat({icon, label, value}) {
   </div>;
 }
 
-function MemberTable({rows}) {
+function MemberTable({ rows, memberships = [], plans = [] }) {
   return rows.length ? <div className="table-wrap">
     <table>
-      <thead><tr><th>Name</th><th>Phone</th><th>Status</th></tr></thead>
-      <tbody>{rows.map(m => <tr key={m.id}>
-        <td>{m.full_name || "—"}</td>
-        <td>{m.phone || "—"}</td>
-        <td><span className="status">{m.status || "active"}</span></td>
-      </tr>)}</tbody>
+      <thead>
+        <tr>
+          <th>Member</th>
+          <th>Phone</th>
+          <th>Plan</th>
+          <th>Start date</th>
+          <th>Expiry date</th>
+          <th>Total fee</th>
+          <th>Paid</th>
+          <th>Balance</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(m => {
+          const membership = memberships.find(x => x.member_id === m.id);
+          const plan = plans.find(p => p.id === membership?.plan_id);
+          const total = Number(membership?.total_fee || 0);
+          const paid = Number(membership?.amount_paid || 0);
+          const balance = Number(membership?.balance ?? total - paid);
+
+          return <tr key={m.id}>
+            <td>{m.full_name || "—"}</td>
+            <td>{m.phone || "—"}</td>
+            <td>{plan?.plan_name || "—"}</td>
+            <td>{membership?.start_date || "—"}</td>
+            <td>{membership?.end_date || "—"}</td>
+            <td>{money(total)}</td>
+            <td>{money(paid)}</td>
+            <td>{money(balance)}</td>
+            <td>
+              <span className="status">
+                {membership?.status || m.status || "active"}
+              </span>
+            </td>
+          </tr>;
+        })}
+      </tbody>
     </table>
   </div> : <p className="muted">No members to display.</p>;
 }
