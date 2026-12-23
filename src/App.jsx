@@ -18,6 +18,7 @@ export default function App() {
   const [gym, setGym] = useState(null);
   const [members, setMembers] = useState([]);
   const [plans, setPlans] = useState([]);
+  const [memberships, setMemberships] = useState([]);
   const [payments, setPayments] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [tab, setTab] = useState("Overview");
@@ -63,26 +64,34 @@ export default function App() {
       if (gymErr) throw gymErr;
       setGym(g);
 
-      const [m, p, pa, a] = await Promise.all([
-        supabase.from("members").select("*")
-          .eq("gym_id", gu.gym_id)
-          .order("created_at", { ascending: false }),
-        supabase.from("membership_plans").select("*")
-          .eq("gym_id", gu.gym_id),
-        supabase.from("payments").select("*")
-          .eq("gym_id", gu.gym_id)
-          .order("created_at", { ascending: false }),
-        supabase.from("attendance").select("*")
-          .eq("gym_id", gu.gym_id)
-          .order("check_in_at", { ascending: false })
-      ]);
+      const [m, p, ms, pa, a] = await Promise.all([
+  supabase.from("members").select("*")
+    .eq("gym_id", gu.gym_id)
+    .order("created_at", { ascending: false }),
 
-      for (const r of [m, p, pa, a]) {
+  supabase.from("membership_plans").select("*")
+    .eq("gym_id", gu.gym_id),
+
+  supabase.from("memberships").select("*")
+    .eq("gym_id", gu.gym_id)
+    .order("start_date", { ascending: false }),
+
+  supabase.from("payments").select("*")
+    .eq("gym_id", gu.gym_id)
+    .order("created_at", { ascending: false }),
+
+  supabase.from("attendance").select("*")
+    .eq("gym_id", gu.gym_id)
+    .order("check_in_at", { ascending: false })
+]);
+
+      for (const r of [m, p, ms, pa, a]) {
         if (r.error) throw r.error;
       }
 
       setMembers(m.data || []);
       setPlans(p.data || []);
+      setMemberships(ms.data || []);
       setPayments(pa.data || []);
       setAttendance(a.data || []);
     } catch (e) {
