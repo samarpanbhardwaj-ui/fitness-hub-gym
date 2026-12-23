@@ -283,7 +283,11 @@ export default function App() {
         </section>
         <section className="panel">
           <h2>Recent members</h2>
-          <MemberTable rows={members.slice(0, 6)} />
+          <MemberTable
+  rows={members.slice(0, 6)}
+  memberships={memberships}
+  plans={plans}
+/>
         </section>
       </>}
 
