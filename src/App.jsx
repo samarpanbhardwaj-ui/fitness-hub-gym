@@ -150,7 +150,6 @@ export default function App() {
         end_date: end.toISOString().slice(0, 10),
         total_fee: total,
         amount_paid: paid,
-        balance: total - paid,
         status: "active"
       })
       .select()
