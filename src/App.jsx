@@ -132,7 +132,7 @@ export default function App() {
         gym_id: gym.id,
         membership_code: "FH-" + Date.now(),
         full_name: form.full_name.trim(),
-        mobile: form.phone.trim(),
+        phone: form.phone.trim(),
         status: "active"
       })
       .select()
