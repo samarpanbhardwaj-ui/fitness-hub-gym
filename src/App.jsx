@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase, supabaseReady } from "./supabase";
 import {
   Dumbbell, Users, Wallet, Activity,
