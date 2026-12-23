@@ -103,81 +103,92 @@ export default function App() {
   }
 
   async function addMember(e) {
-    e.preventDefault();
-    setBusy(true);
-    setMessage("");
+  e.preventDefault();
+  setBusy(true);
+  setMessage("");
 
-    try {
-      const plan = plans.find(p => p.id === form.plan_id);
-      if (!plan) throw new Error("Choose a membership plan.");
+  try {
+    const plan = plans.find(p => p.id === form.plan_id);
+    if (!plan) throw new Error("Please choose a membership plan.");
 
-      const { data: member, error: me } = await supabase
-        .from("members")
-        .insert({
-          gym_id: gym.id,
-          full_name: form.full_name.trim(),
-          phone: form.phone.trim(),
-          status: "active"
-        })
-        .select()
-        .single();
+    if (!form.full_name.trim() || !form.phone.trim()) {
+      throw new Error("Enter member name and phone number.");
+    }
 
-      if (me) throw me;
+    const start = new Date();
+    const end = new Date(start);
+    end.setDate(end.getDate() + Number(plan.duration_days || 30));
 
-      const start = new Date();
-      const end = new Date(start);
-      end.setDate(end.getDate() + Number(plan.duration_days || 30));
+    const paid = Number(form.amount || 0);
+    const total = Number(plan.price);
 
-      const { data: membership, error: mErr } = await supabase
-        .from("memberships")
+    if (paid < 0 || paid > total) {
+      throw new Error("Enter a valid payment amount.");
+    }
+
+    const { data: member, error: memberError } = await supabase
+      .from("members")
+      .insert({
+        gym_id: gym.id,
+        membership_code: "FH-" + Date.now(),
+        full_name: form.full_name.trim(),
+        mobile: form.phone.trim(),
+        status: "active"
+      })
+      .select()
+      .single();
+
+    if (memberError) throw memberError;
+
+    const { data: membership, error: membershipError } = await supabase
+      .from("memberships")
+      .insert({
+        gym_id: gym.id,
+        member_id: member.id,
+        plan_id: plan.id,
+        start_date: start.toISOString().slice(0, 10),
+        end_date: end.toISOString().slice(0, 10),
+        total_fee: total,
+        amount_paid: paid,
+        balance: total - paid,
+        status: "active"
+      })
+      .select()
+      .single();
+
+    if (membershipError) throw membershipError;
+
+    if (paid > 0) {
+      const { error: paymentError } = await supabase
+        .from("payments")
         .insert({
           gym_id: gym.id,
           member_id: member.id,
-          plan_id: plan.id,
-          start_date: start.toISOString().slice(0, 10),
-          end_date: end.toISOString().slice(0, 10),
-          total_amount: Number(plan.price),
-          amount_paid: 0,
-          status: "active"
-        })
-        .select()
-        .single();
+          membership_id: membership.id,
+          amount: paid,
+          payment_method: "cash",
+          payment_date: start.toISOString(),
+          notes: "Initial payment"
+        });
 
-      if (mErr) throw mErr;
-
-      const paid = Number(form.amount || 0);
-      if (paid > 0) {
-        const { error: pe } = await supabase
-          .from("payments")
-          .insert({
-            gym_id: gym.id,
-            member_id: member.id,
-            membership_id: membership.id,
-            amount: paid,
-            payment_method: "cash",
-            payment_date: start.toISOString().slice(0, 10),
-            notes: "Initial payment"
-          });
-
-        if (pe) throw pe;
-
-        const { error: ue } = await supabase
-          .from("memberships")
-          .update({ amount_paid: paid })
-          .eq("id", membership.id);
-
-        if (ue) throw ue;
-      }
-
-      setShowAdd(false);
-      setForm({
-        full_name: "", phone: "", plan_id: "", amount: ""
-      });
-      await loadData();
-    } catch (e) {
-      setMessage(e.message);
+      if (paymentError) throw paymentError;
     }
-    setBusy(false);
+
+    setShowAdd(false);
+    setForm({
+      full_name: "",
+      phone: "",
+      plan_id: "",
+      amount: ""
+    });
+
+    await loadData();
+    setMessage("Member added successfully!");
+  } catch (error) {
+    setMessage(error.message);
+  }
+
+  setBusy(false);
   }
 
   if (!supabaseReady) {
