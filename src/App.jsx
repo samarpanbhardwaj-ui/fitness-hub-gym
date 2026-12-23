@@ -291,7 +291,7 @@ export default function App() {
       {tab === "Plans" && <section className="panel">
         <h2>Membership plans</h2>
         {plans.map(p => <div className="item" key={p.id}>
-          <b>{p.name}</b>
+          <b>{p.plan_name}</b>
           <span>{money(p.price)} · {p.duration_days} days</span>
         </div>)}
         {!plans.length && <p className="muted">No plans found.</p>}
