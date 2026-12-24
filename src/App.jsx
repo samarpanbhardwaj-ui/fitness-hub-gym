@@ -26,6 +26,10 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [editingMember, setEditingMember] = useState(null);
+const [editForm, setEditForm] = useState({
+  full_name: "", phone: ""
+});
   const [form, setForm] = useState({
     full_name: "", phone: "", plan_id: "", amount: ""
   });
@@ -127,7 +131,37 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
     if (error) setMessage(error.message);
     setBusy(false);
   }
+  async function updateMember(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
 
+    try {
+      if (!editForm.full_name.trim() || !editForm.phone.trim()) {
+        throw new Error("Enter member name and phone number.");
+      }
+
+      const { error } = await supabase
+        .from("members")
+        .update({
+          full_name: editForm.full_name.trim(),
+          phone: editForm.phone.trim()
+        })
+        .eq("id", editingMember.id)
+        .eq("gym_id", gym.id);
+
+      if (error) throw error;
+
+      setEditingMember(null);
+      setEditForm({ full_name: "", phone: "" });
+      await loadData();
+      setMessage("Member details updated successfully!");
+    } catch (error) {
+      setMessage(error.message);
+    }
+
+    setBusy(false);
+  }
   async function addMember(e) {
   e.preventDefault();
   setBusy(true);
@@ -541,6 +575,13 @@ function whatsappReminderLink(member, membership, daysLeft) {
   rows={members.slice(0, 6)}
   memberships={memberships}
   plans={plans}
+  onEdit={m => {
+  setEditingMember(m);
+  setEditForm({
+    full_name: m.full_name || "",
+    phone: m.phone || ""
+  });
+}}
 />
         </section>
       </>}
@@ -561,7 +602,14 @@ function whatsappReminderLink(member, membership, daysLeft) {
   <MemberTable rows={members.filter(m =>
   (m.full_name || "").toLowerCase().includes(memberSearch.toLowerCase()) ||
   (m.phone || "").includes(memberSearch)
-)} memberships={memberships} plans={plans} />
+)} memberships={memberships} plans={plans}
+onEdit={m => {
+  setEditingMember(m);
+  setEditForm({
+    full_name: m.full_name || "",
+    phone: m.phone || ""
+  });
+}} />
       </section>}
       {tab === "Expiry" && <>
         <section className="panel">
@@ -821,6 +869,26 @@ function whatsappReminderLink(member, membership, daysLeft) {
         <button disabled={busy}>Save member</button>
       </form>
     </div>}
+        {editingMember && <div className="modal-backdrop">
+      <form className="modal" onSubmit={updateMember}>
+        <div className="panel-head">
+          <h2>Edit member</h2>
+          <button type="button" className="secondary"
+            onClick={() => setEditingMember(null)}>Close</button>
+        </div>
+        <label>Full name
+          <input value={editForm.full_name}
+            onChange={e => setEditForm({...editForm, full_name:e.target.value})}
+            required />
+        </label>
+        <label>Phone number
+          <input value={editForm.phone}
+            onChange={e => setEditForm({...editForm, phone:e.target.value})}
+            required />
+        </label>
+        <button disabled={busy}>Update member</button>
+      </form>
+    </div>}
   </div>;
 }
 
@@ -832,7 +900,7 @@ function Stat({icon, label, value}) {
   </div>;
 }
 
-function MemberTable({ rows, memberships = [], plans = [] }) {
+function MemberTable({ rows, memberships = [], plans = [], onEdit }) {
   return rows.length ? <div className="table-wrap">
     <table>
       <thead>
@@ -846,6 +914,7 @@ function MemberTable({ rows, memberships = [], plans = [] }) {
           <th>Paid</th>
           <th>Balance</th>
           <th>Status</th>
+        <th>Action</th>
         </tr>
       </thead>
       <tbody>
@@ -870,7 +939,16 @@ function MemberTable({ rows, memberships = [], plans = [] }) {
                 {membership?.status || m.status || "active"}
               </span>
             </td>
-          </tr>;
+          <td>
+  <button
+    type="button"
+    className="secondary"
+    onClick={() => onEdit(m)}
+  >
+    Edit
+  </button>
+</td>
+</tr>;
         })}
       </tbody>
     </table>
