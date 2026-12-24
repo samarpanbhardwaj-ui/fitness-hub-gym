@@ -17,6 +17,7 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [gym, setGym] = useState(null);
   const [members, setMembers] = useState([]);
+  const [memberSearch, setMemberSearch] = useState("");
   const [plans, setPlans] = useState([]);
   const [memberships, setMemberships] = useState([]);
   const [payments, setPayments] = useState([]);
