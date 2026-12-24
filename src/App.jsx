@@ -438,7 +438,51 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
   const revenue = payments.reduce(
     (sum, p) => sum + Number(p.amount || 0), 0
   );
+const expiryRows = members.map(member => {
+  const records = memberships
+    .filter(m => m.member_id === member.id)
+    .sort((a, b) => String(b.end_date).localeCompare(String(a.end_date)));
 
+  const membership = records[0];
+  if (!membership || !membership.end_date) return null;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expiry = new Date(membership.end_date + "T00:00:00");
+  const daysLeft = Math.round((expiry - today) / 86400000);
+
+  return { member, membership, daysLeft };
+}).filter(Boolean);
+
+const expiringRows = expiryRows.filter(
+  r => r.daysLeft >= 0 && r.daysLeft <= 3
+);
+
+const expiredRows = expiryRows.filter(
+  r => r.daysLeft < 0
+);
+
+function whatsappReminderLink(member, membership, daysLeft) {
+  let phone = String(member.whatsapp || member.phone || "")
+    .replace(/\D/g, "");
+
+  if (phone.length === 10) phone = "91" + phone;
+  if (phone.length < 10 || phone.length > 15) return null;
+
+  const date = new Date(membership.end_date + "T00:00:00")
+    .toLocaleDateString("en-IN");
+
+  const timing = daysLeft === 0 ? "today" :
+    daysLeft === 1 ? "tomorrow" : "in " + daysLeft + " days";
+
+  const message = "Hello " + member.full_name +
+    "! Your FITNESS HUB GYM membership expires " +
+    timing + " (" + date +
+    "). Please contact reception to renew. Thank you!";
+
+  return "https://wa.me/" + phone +
+    "?text=" + encodeURIComponent(message);
+}
   const nav = [
   "Overview",
   "Members",
