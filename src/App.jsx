@@ -278,6 +278,71 @@ const [attendanceMode, setAttendanceMode] = useState("checkin");
 
     setBusy(false);
   }
+  async function markAttendance(e) {
+  e.preventDefault();
+  setBusy(true);
+  setMessage("");
+
+  try {
+    const member = members.find(m => m.id === manualMember);
+    if (!member) throw new Error("Please select a member.");
+
+    const today = new Date().toISOString().slice(0, 10);
+
+    const membership = memberships.find(
+      m => m.member_id === member.id &&
+      m.start_date <= today &&
+      m.end_date >= today &&
+      Number(m.balance) >= 0
+    );
+
+    if (!membership) {
+      throw new Error("No valid active membership found.");
+    }
+
+    const { data: existing, error: checkError } = await supabase
+      .from("attendance")
+      .select("id, check_out_at")
+      .eq("member_id", member.id)
+      .eq("attendance_date", today)
+      .maybeSingle();
+
+    if (checkError) throw checkError;
+
+    if (attendanceMode === "checkin") {
+      if (existing) throw new Error("Member already checked in today.");
+
+      const { error } = await supabase.from("attendance").insert({
+        gym_id: gym.id,
+        member_id: member.id,
+        attendance_date: today,
+        check_in_at: new Date().toISOString()
+      });
+
+      if (error) throw error;
+      setMessage("Member checked in successfully!");
+    } else {
+      if (!existing || existing.check_out_at) {
+        throw new Error("No open check-in found for this member.");
+      }
+
+      const { error } = await supabase
+        .from("attendance")
+        .update({ check_out_at: new Date().toISOString() })
+        .eq("id", existing.id);
+
+      if (error) throw error;
+      setMessage("Member checked out successfully!");
+    }
+
+    setManualMember("");
+    await loadData();
+  } catch (error) {
+    setMessage(error.message);
+  }
+
+  setBusy(false);
+  }
   if (!supabaseReady) {
     return <div className="setup">
       <h1>FITNESS HUB</h1>
@@ -446,12 +511,48 @@ const [attendanceMode, setAttendanceMode] = useState("checkin");
   </form>
 </div>}
       {tab === "Attendance" && <section className="panel">
-        <h2>Recent attendance</h2>
-        {attendance.map(a => <div className="item" key={a.id}>
-          <b>{a.member_id}</b>
-          <span>{a.check_in_at || a.created_at}</span>
-        </div>)}
-      </section>}
+  <h2>Member Attendance</h2>
+
+  <form onSubmit={markAttendance}>
+    <label>Choose member
+      <select
+        value={manualMember}
+        onChange={e => setManualMember(e.target.value)}
+        required
+      >
+        <option value="">Select member</option>
+        {members.map(m => (
+          <option key={m.id} value={m.id}>
+            {m.full_name} - {m.phone}
+          </option>
+        ))}
+      </select>
+    </label>
+
+    <label>Attendance action
+      <select
+        value={attendanceMode}
+        onChange={e => setAttendanceMode(e.target.value)}
+      >
+        <option value="checkin">Check In</option>
+        <option value="checkout">Check Out</option>
+      </select>
+    </label>
+
+    <button disabled={busy}>Mark Attendance</button>
+  </form>
+
+  <h2>Recent attendance</h2>
+  {attendance.map(a => (
+    <div className="item" key={a.id}>
+      <b>{members.find(m => m.id === a.member_id)?.full_name || "Member"}</b>
+      <span>
+        {new Date(a.check_in_at).toLocaleString("en-IN")}
+        {a.check_out_at ? " · Checked out" : " · Currently inside"}
+      </span>
+    </div>
+  ))}
+</section>}
     </main>
 
     {showAdd && <div className="modal-backdrop">
