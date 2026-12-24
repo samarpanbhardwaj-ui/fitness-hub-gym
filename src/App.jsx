@@ -987,7 +987,75 @@ onRenew={m => {
         </label>
         <button disabled={busy}>Update member</button>
       </form>
-    </div>}
+    </div>} {renewingMember && (
+  <div className="modal-backdrop">
+    <form className="modal" onSubmit={renewMembership}>
+      <div className="panel-head">
+        <h2>Renew membership</h2>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setRenewingMember(null)}
+        >
+          Close
+        </button>
+      </div>
+
+      <p>Member: {renewingMember.full_name}</p>
+
+      <label>Membership plan
+        <select
+          value={renewalForm.plan_id}
+          onChange={e => {
+            const plan = plans.find(p => p.id === e.target.value);
+            setRenewalForm({
+              ...renewalForm,
+              plan_id: e.target.value,
+              amount: plan ? String(plan.price) : ""
+            });
+          }}
+          required
+        >
+          <option value="">Choose a plan</option>
+          {plans.map(p => (
+            <option key={p.id} value={p.id}>
+              {p.plan_name} - {money(p.price)}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label>Amount paid now (₹)
+        <input
+          type="number"
+          min="0"
+          value={renewalForm.amount}
+          onChange={e => setRenewalForm({
+            ...renewalForm,
+            amount: e.target.value
+          })}
+          required
+        />
+      </label>
+
+      <label>Payment method
+        <select
+          value={renewalForm.payment_method}
+          onChange={e => setRenewalForm({
+            ...renewalForm,
+            payment_method: e.target.value
+          })}
+        >
+          <option value="cash">Cash</option>
+          <option value="upi">UPI</option>
+          <option value="card">Card</option>
+        </select>
+      </label>
+
+      <button disabled={busy}>Confirm renewal</button>
+    </form>
+  </div>
+)}
   </div>;
 }
 
