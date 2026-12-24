@@ -990,7 +990,7 @@ function Stat({icon, label, value}) {
   </div>;
 }
 
-function MemberTable({ rows, memberships = [], plans = [], onEdit }) {
+function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
   return rows.length ? <div className="table-wrap">
     <table>
       <thead>
@@ -1037,7 +1037,14 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit }) {
   >
     Edit
   </button>
-</td>
+<button
+  type="button"
+  className="secondary"
+  onClick={() => onRenew(m)}
+>
+  Renew
+</button>
+          </td>
 </tr>;
         })}
       </tbody>
