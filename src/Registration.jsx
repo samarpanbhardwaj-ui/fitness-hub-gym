@@ -87,28 +87,20 @@ export default function Registration() {
         </div>
 
         <h1 style={styles.heading}>{gymName}</h1>
-
-        <p style={styles.subtitle}>
-          New Member Registration
-        </p>
+        <p style={styles.subtitle}>New Member Registration</p>
 
         {loading ? (
           <p>Loading membership plans...</p>
         ) : success ? (
           <div style={styles.success}>
             <h2>Registration Successful!</h2>
-            <p>Your membership has been created.</p>
-            <p>
-              Please visit reception and pay your membership
-              fee in cash before using the gym.
-            </p>
-            <strong>Payment status: CASH DUE</strong>
+            <p>Your member profile and selected plan have been registered.</p>
+            <p>Please visit reception to complete your payment before starting workouts.</p>
+            <strong>Payment status: DUE</strong>
           </div>
         ) : (
           <form onSubmit={submit} style={styles.form}>
-            {error && (
-              <p style={styles.error}>{error}</p>
-            )}
+            {error && <p style={styles.error}>{error}</p>}
 
             <label style={styles.label}>
               Full Name
@@ -118,10 +110,7 @@ export default function Registration() {
                 maxLength={100}
                 value={form.full_name}
                 onChange={e =>
-                  setForm({
-                    ...form,
-                    full_name: e.target.value
-                  })
+                  setForm({ ...form, full_name: e.target.value })
                 }
                 style={styles.input}
                 placeholder="Enter your full name"
@@ -138,9 +127,7 @@ export default function Registration() {
                 onChange={e =>
                   setForm({
                     ...form,
-                    phone: e.target.value
-                      .replace(/\D/g, "")
-                      .slice(0, 10)
+                    phone: e.target.value.replace(/\D/g, "").slice(0, 10)
                   })
                 }
                 style={styles.input}
@@ -154,29 +141,22 @@ export default function Registration() {
                 required
                 value={form.plan_id}
                 onChange={e =>
-                  setForm({
-                    ...form,
-                    plan_id: e.target.value
-                  })
+                  setForm({ ...form, plan_id: e.target.value })
                 }
                 style={styles.input}
               >
                 <option value="">Choose a plan</option>
-
                 {plans.map(plan => (
                   <option key={plan.id} value={plan.id}>
-                    {plan.plan_name} — {money(plan.price)}
-                    {" / "}
-                    {plan.duration_days} days
+                    {plan.plan_name} — {money(plan.price)} / {plan.duration_days} days
                   </option>
                 ))}
               </select>
             </label>
 
             <p style={styles.note}>
-              Payment will be collected in cash at the gym
-              reception. Please pay before starting your
-              workouts.
+              Your selected plan will be registered automatically.
+              Payment is collected separately at gym reception.
             </p>
 
             <button
@@ -275,3 +255,4 @@ const styles = {
     lineHeight: 1.6
   }
 };
+
