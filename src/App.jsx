@@ -28,6 +28,12 @@ export default function App() {
   const [form, setForm] = useState({
     full_name: "", phone: "", plan_id: "", amount: ""
   });
+  const [showPayment, setShowPayment] = useState(false);
+const [paymentForm, setPaymentForm] = useState({
+  member_id: "",
+  amount: "",
+  payment_method: "cash"
+});
 
   useEffect(() => {
     if (!supabase) return;
@@ -198,7 +204,77 @@ export default function App() {
 
   setBusy(false);
   }
+  async function addPayment(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
 
+    try {
+      const member = members.find(
+        m => m.id === paymentForm.member_id
+      );
+      if (!member) throw new Error("Select a member.");
+
+      const membership = memberships.find(
+        x => x.member_id === member.id
+      );
+      if (!membership) throw new Error("Membership not found.");
+
+      const amount = Number(paymentForm.amount);
+      const balance = Number(
+        membership.balance ??
+        (membership.total_fee - membership.amount_paid)
+      );
+
+      if (amount <= 0 || amount > balance) {
+        throw new Error("Enter a valid amount within the remaining balance.");
+      }
+
+      const previousPaid = Number(membership.amount_paid || 0);
+
+      const { error: updateError } = await supabase
+        .from("memberships")
+        .update({ amount_paid: previousPaid + amount })
+        .eq("id", membership.id)
+        .eq("gym_id", gym.id);
+
+      if (updateError) throw updateError;
+
+      const { error: paymentError } = await supabase
+        .from("payments")
+        .insert({
+          gym_id: gym.id,
+          member_id: member.id,
+          membership_id: membership.id,
+          amount,
+          payment_method: paymentForm.payment_method,
+          payment_date: new Date().toISOString(),
+          notes: "Membership payment"
+        });
+
+      if (paymentError) {
+        await supabase
+          .from("memberships")
+          .update({ amount_paid: previousPaid })
+          .eq("id", membership.id);
+        throw paymentError;
+      }
+
+      setShowPayment(false);
+      setPaymentForm({
+        member_id: "",
+        amount: "",
+        payment_method: "cash"
+      });
+
+      await loadData();
+      setMessage("Payment recorded successfully!");
+    } catch (error) {
+      setMessage(error.message);
+    }
+
+    setBusy(false);
+  }
   if (!supabaseReady) {
     return <div className="setup">
       <h1>FITNESS HUB</h1>
@@ -312,6 +388,9 @@ export default function App() {
 
       {tab === "Payments" && <section className="panel">
         <h2>Payment history</h2>
+        <button onClick={() => setShowPayment(true)}>
+  <Plus size={16} /> Collect payment
+</button>
         {payments.map(p => <div className="item" key={p.id}>
           <b>{money(p.amount)}</b>
           <span>
@@ -326,7 +405,43 @@ export default function App() {
 </span>
         </div>)}
       </section>}
+{showPayment && <div className="modal-backdrop">
+  <form className="modal" onSubmit={addPayment}>
+    <div className="panel-head">
+      <h2>Collect payment</h2>
+      <button type="button" className="secondary"
+        onClick={() => setShowPayment(false)}>Close</button>
+    </div>
 
+    <label>Member
+      <select value={paymentForm.member_id}
+        onChange={e => setPaymentForm({...paymentForm, member_id: e.target.value})}
+        required>
+        <option value="">Choose member</option>
+        {members.filter(m => memberships.some(x => x.member_id === m.id && Number(x.balance) > 0)).map(m =>
+          <option key={m.id} value={m.id}>{m.full_name} - {m.phone}</option>
+        )}
+      </select>
+    </label>
+
+    <label>Amount (₹)
+      <input type="number" min="1" value={paymentForm.amount}
+        onChange={e => setPaymentForm({...paymentForm, amount: e.target.value})}
+        required />
+    </label>
+
+    <label>Payment method
+      <select value={paymentForm.payment_method}
+        onChange={e => setPaymentForm({...paymentForm, payment_method: e.target.value})}>
+        <option value="cash">Cash</option>
+        <option value="UPI">UPI</option>
+        <option value="bank transfer">Bank transfer</option>
+      </select>
+    </label>
+
+    <button disabled={busy}>Save payment</button>
+  </form>
+</div>}
       {tab === "Attendance" && <section className="panel">
         <h2>Recent attendance</h2>
         {attendance.map(a => <div className="item" key={a.id}>
