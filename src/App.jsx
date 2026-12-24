@@ -37,6 +37,9 @@ const [paymentForm, setPaymentForm] = useState({
  const [showScanner, setShowScanner] = useState(false);
 const [manualMember, setManualMember] = useState("");
 const [attendanceMode, setAttendanceMode] = useState("checkin");
+  const [showSettings, setShowSettings] = useState(false);
+const [attendancePin, setAttendancePin] = useState("");
+const [pinSaving, setPinSaving] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -342,6 +345,33 @@ const [attendanceMode, setAttendanceMode] = useState("checkin");
   }
 
   setBusy(false);
+  } async function saveAttendancePin(e) {
+  e.preventDefault();
+
+  if (!/^\d{4}$/.test(attendancePin)) {
+    setMessage("Enter exactly 4 digits.");
+    return;
+  }
+
+  setPinSaving(true);
+  setMessage("");
+
+  try {
+    const { error } = await supabase.rpc(
+      "set_attendance_pin",
+      { p_pin: attendancePin }
+    );
+
+    if (error) throw error;
+
+    setAttendancePin("");
+    setShowSettings(false);
+    setMessage("Attendance PIN saved successfully!");
+  } catch (error) {
+    setMessage(error.message);
+  }
+
+  setPinSaving(false);
   }
   if (!supabaseReady) {
     return <div className="setup">
@@ -381,8 +411,13 @@ const [attendanceMode, setAttendanceMode] = useState("checkin");
   );
 
   const nav = [
-    "Overview", "Members", "Plans", "Payments", "Attendance"
-  ];
+  "Overview",
+  "Members",
+  "Plans",
+  "Payments",
+  "Attendance",
+  "Gym Settings"
+];
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -553,6 +588,35 @@ const [attendanceMode, setAttendanceMode] = useState("checkin");
     </div>
   ))}
 </section>}
+    {tab === "Gym Settings" && (
+  <section className="panel">
+    <h2>Attendance Verification PIN</h2>
+    <p className="muted">
+      Set one shared 4-digit PIN for member attendance verification.
+    </p>
+
+    <form onSubmit={saveAttendancePin}>
+      <label>
+        New 4-digit PIN
+        <input
+          type="password"
+          inputMode="numeric"
+          maxLength={4}
+          value={attendancePin}
+          onChange={e =>
+            setAttendancePin(e.target.value.replace(/\D/g, "").slice(0, 4))
+          }
+          placeholder="Enter 4-digit PIN"
+          required
+        />
+      </label>
+
+      <button disabled={pinSaving}>
+        {pinSaving ? "Saving..." : "Save Attendance PIN"}
+      </button>
+    </form>
+  </section>
+)}
     </main>
 
     {showAdd && <div className="modal-backdrop">
