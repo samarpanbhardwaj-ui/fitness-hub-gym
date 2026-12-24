@@ -214,3 +214,20 @@ input, select {
   .stat strong { font-size: 20px; }
   .panel { padding: 16px; }
 }
+.whatsapp-button {
+  display: inline-block;
+  background: #c6a66b;
+  color: #171615;
+  padding: 10px 16px;
+  border-radius: 9px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 14px;
+  border: 1px solid #d8bb80;
+  transition: all 0.2s ease;
+}
+
+.whatsapp-button:hover {
+  background: #d8bb80;
+  color: #101113;
+}
