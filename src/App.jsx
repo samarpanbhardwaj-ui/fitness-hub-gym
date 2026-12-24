@@ -570,10 +570,15 @@ function whatsappReminderLink(member, membership, daysLeft) {
               </div>
 
               {link
-                ? <a href={link} target="_blank" rel="noopener noreferrer">
-                    WhatsApp reminder
-                  </a>
-                : <span className="muted">Check phone number</span>}
+               ? <a
+    className="whatsapp-button"
+    href={link}
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    WhatsApp Reminder
+  </a>
+            : <span className="muted">Check phone number</span>}
             </div>;
           }) : <p className="muted">No memberships expiring in the next 3 days.</p>}
         </section>
