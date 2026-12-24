@@ -34,6 +34,9 @@ const [paymentForm, setPaymentForm] = useState({
   amount: "",
   payment_method: "cash"
 });
+ const [showScanner, setShowScanner] = useState(false);
+const [manualMember, setManualMember] = useState("");
+const [attendanceMode, setAttendanceMode] = useState("checkin");
 
   useEffect(() => {
     if (!supabase) return;
