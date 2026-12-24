@@ -168,6 +168,90 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
 
     setBusy(false);
   }
+  async function renewMembership(e) {
+  e.preventDefault();
+  setBusy(true);
+  setMessage("");
+
+  try {
+    const plan = plans.find(p => p.id === renewalForm.plan_id);
+    if (!plan) throw new Error("Please select a plan.");
+
+    const paid = Number(renewalForm.amount || 0);
+    const total = Number(plan.price);
+
+    if (paid < 0 || paid > total) {
+      throw new Error("Enter a valid payment amount.");
+    }
+
+    const previous = memberships
+      .filter(m => m.member_id === renewingMember.id)
+      .sort((a, b) =>
+        String(b.end_date).localeCompare(String(a.end_date))
+      )[0];
+
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+
+    if (previous && previous.end_date) {
+      const previousEnd = new Date(previous.end_date + "T00:00:00");
+      if (previousEnd >= start) {
+        start.setTime(previousEnd.getTime());
+        start.setDate(start.getDate() + 1);
+      }
+    }
+
+    const end = new Date(start);
+    end.setDate(end.getDate() + Number(plan.duration_days || 30));
+
+    const { data: membership, error } = await supabase
+      .from("memberships")
+      .insert({
+        gym_id: gym.id,
+        member_id: renewingMember.id,
+        plan_id: plan.id,
+        start_date: start.toISOString().slice(0, 10),
+        end_date: end.toISOString().slice(0, 10),
+        total_fee: total,
+        amount_paid: paid,
+        status: "active"
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    if (paid > 0) {
+      const { error: paymentError } = await supabase
+        .from("payments")
+        .insert({
+          gym_id: gym.id,
+          member_id: renewingMember.id,
+          membership_id: membership.id,
+          amount: paid,
+          payment_method: renewalForm.payment_method,
+          payment_date: new Date().toISOString(),
+          notes: "Membership renewal"
+        });
+
+      if (paymentError) throw paymentError;
+    }
+
+    setRenewingMember(null);
+    setRenewalForm({
+      plan_id: "",
+      amount: "",
+      payment_method: "cash"
+    });
+
+    await loadData();
+    setMessage("Membership renewed successfully!");
+  } catch (error) {
+    setMessage(error.message);
+  }
+
+  setBusy(false);
+  }
   async function addMember(e) {
   e.preventDefault();
   setBusy(true);
