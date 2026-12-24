@@ -1129,8 +1129,10 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
   </div> : <p className="muted">No members to display.</p>;
 }
   export default function App() {
-  const isRegistration =
-    new URLSearchParams(window.location.search).get("register") === "1";
+  const registrationToken =
+    new URLSearchParams(window.location.search).get("register");
 
-  return isRegistration ? <Registration /> : <DashboardApp />;
-}
+  return registrationToken
+    ? <Registration />
+    : <DashboardApp />;
+  }
