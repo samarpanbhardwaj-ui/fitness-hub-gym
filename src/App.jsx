@@ -552,7 +552,16 @@ function whatsappReminderLink(member, membership, daysLeft) {
             <Plus size={16} /> Add member
           </button>
         </div>
-        <MemberTable rows={members} memberships={memberships} plans={plans} />
+        <input
+  type="text"
+  placeholder="Search by member name or phone..."
+  value={memberSearch}
+  onChange={e => setMemberSearch(e.target.value)}
+/>
+  <MemberTable rows={members.filter(m =>
+  (m.full_name || "").toLowerCase().includes(memberSearch.toLowerCase()) ||
+  (m.phone || "").includes(memberSearch)
+)} memberships={memberships} plans={plans} />
       </section>}
       {tab === "Expiry" && <>
         <section className="panel">
