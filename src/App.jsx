@@ -442,6 +442,7 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
   const nav = [
   "Overview",
   "Members",
+  "Expiry",
   "Plans",
   "Payments",
   "Attendance",
