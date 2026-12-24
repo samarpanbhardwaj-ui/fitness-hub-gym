@@ -699,7 +699,16 @@ onEdit={m => {
     full_name: m.full_name || "",
     phone: m.phone || ""
   });
-}} />
+}}
+onRenew={m => {
+  setRenewingMember(m);
+  setRenewalForm({
+    plan_id: "",
+    amount: "",
+    payment_method: "cash"
+  });
+}}
+/>
       </section>}
       {tab === "Expiry" && <>
         <section className="panel">
