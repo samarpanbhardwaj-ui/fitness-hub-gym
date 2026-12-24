@@ -34,7 +34,13 @@ const [editForm, setEditForm] = useState({
     full_name: "", phone: "", plan_id: "", amount: ""
   });
   const [showPayment, setShowPayment] = useState(false);
-const [paymentForm, setPaymentForm] = useState({
+const [renewingMember, setRenewingMember] = useState(null);
+const [renewalForm, setRenewalForm] = useState({
+  plan_id: "",
+  amount: "",
+  payment_method: "cash"
+});
+  const [paymentForm, setPaymentForm] = useState({
   member_id: "",
   amount: "",
   payment_method: "cash"
