@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 
@@ -18,12 +19,19 @@ export default function Registration() {
   const [form, setForm] = useState({
     full_name: "",
     phone: "",
-    plan_id: ""
+    plan_id: "",
+    amount_paid: "",
+    payment_method: "cash"
   });
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
+  const [successData, setSuccessData] = useState(null);
+
+  const selectedPlan = plans.find(
+    plan => plan.id === form.plan_id
+  );
 
   useEffect(() => {
     async function loadPlans() {
@@ -56,13 +64,35 @@ export default function Registration() {
     setSaving(true);
     setError("");
 
-    const { error } = await supabase.rpc(
+    const amount = Number(form.amount_paid);
+
+    if (!selectedPlan) {
+      setError("Please select a membership plan.");
+      setSaving(false);
+      return;
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("Enter the actual amount paid at reception.");
+      setSaving(false);
+      return;
+    }
+
+    if (amount > Number(selectedPlan.price)) {
+      setError("Amount cannot exceed the membership plan price.");
+      setSaving(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc(
       "register_member_from_qr",
       {
         p_registration_token: token,
         p_full_name: form.full_name.trim(),
         p_phone: form.phone,
-        p_plan_id: form.plan_id
+        p_plan_id: form.plan_id,
+        p_amount_paid: amount,
+        p_payment_method: form.payment_method
       }
     );
 
@@ -73,7 +103,7 @@ export default function Registration() {
           : error.message
       );
     } else {
-      setSuccess(true);
+      setSuccessData(data);
     }
 
     setSaving(false);
@@ -91,12 +121,27 @@ export default function Registration() {
 
         {loading ? (
           <p>Loading membership plans...</p>
-        ) : success ? (
+        ) : successData ? (
           <div style={styles.success}>
             <h2>Registration Successful!</h2>
-            <p>Your member profile and selected plan have been registered.</p>
-            <p>Please visit reception to complete your payment before starting workouts.</p>
-            <strong>Payment status: DUE</strong>
+
+            <p>Your membership has been registered successfully.</p>
+
+            <p>
+              Amount received: <strong>{money(successData.amount_paid)}</strong>
+            </p>
+
+            <p>
+              Remaining balance: <strong>{money(successData.balance)}</strong>
+            </p>
+
+            <p>
+              Payment status: <strong>
+                {successData.payment_status?.toUpperCase()}
+              </strong>
+            </p>
+
+            <p>Your payment has been added to Payment History.</p>
           </div>
         ) : (
           <form onSubmit={submit} style={styles.form}>
@@ -141,7 +186,11 @@ export default function Registration() {
                 required
                 value={form.plan_id}
                 onChange={e =>
-                  setForm({ ...form, plan_id: e.target.value })
+                  setForm({
+                    ...form,
+                    plan_id: e.target.value,
+                    amount_paid: ""
+                  })
                 }
                 style={styles.input}
               >
@@ -154,9 +203,50 @@ export default function Registration() {
               </select>
             </label>
 
+            {selectedPlan && (
+              <p style={styles.note}>
+                Total plan fee: {money(selectedPlan.price)}
+              </p>
+            )}
+
+            <label style={styles.label}>
+              Amount Paid at Reception (₹)
+              <input
+                required
+                type="number"
+                min="1"
+                max={selectedPlan ? selectedPlan.price : undefined}
+                step="0.01"
+                value={form.amount_paid}
+                onChange={e =>
+                  setForm({ ...form, amount_paid: e.target.value })
+                }
+                style={styles.input}
+                placeholder="Enter actual amount received"
+              />
+            </label>
+
+            <label style={styles.label}>
+              Payment Method
+              <select
+                required
+                value={form.payment_method}
+                onChange={e =>
+                  setForm({ ...form, payment_method: e.target.value })
+                }
+                style={styles.input}
+              >
+                <option value="cash">Cash</option>
+                <option value="upi">UPI</option>
+                <option value="card">Card</option>
+                <option value="bank_transfer">Bank Transfer</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+
             <p style={styles.note}>
-              Your selected plan will be registered automatically.
-              Payment is collected separately at gym reception.
+              Submit only after reception staff has confirmed your payment.
+              The amount entered will be recorded in your payment history.
             </p>
 
             <button
@@ -169,7 +259,7 @@ export default function Registration() {
           </form>
         )}
 
-        {!loading && !success && !plans.length && !error && (
+        {!loading && !successData && !plans.length && !error && (
           <p>No active membership plans are available.</p>
         )}
       </section>
@@ -255,4 +345,3 @@ const styles = {
     lineHeight: 1.6
   }
 };
-
