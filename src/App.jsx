@@ -40,7 +40,11 @@ const [attendanceMode, setAttendanceMode] = useState("checkin");
   const [showSettings, setShowSettings] = useState(false);
 const [attendancePin, setAttendancePin] = useState("");
 const [pinSaving, setPinSaving] = useState(false);
-
+const [memberPhone, setMemberPhone] = useState("");
+const [memberPin, setMemberPin] = useState("");
+const [memberAction, setMemberAction] = useState("checkin");
+const [memberAttendanceMessage, setMemberAttendanceMessage] = useState("");
+const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) =>
@@ -373,6 +377,31 @@ const [pinSaving, setPinSaving] = useState(false);
 
   setPinSaving(false);
   }
+  async function submitMemberAttendance(e) {
+  e.preventDefault();
+  setMemberAttendanceBusy(true);
+  setMemberAttendanceMessage("");
+
+  try {
+    const { error } = await supabase.rpc("member_mark_attendance", {
+      p_gym_id: gym.id,
+      p_phone: memberPhone.trim(),
+      p_pin: memberPin,
+      p_action: memberAction
+    });
+
+    if (error) throw error;
+
+    setMemberAttendanceMessage("Attendance marked successfully!");
+    setMemberPhone("");
+    setMemberPin("");
+    await loadData();
+  } catch (error) {
+    setMemberAttendanceMessage(error.message);
+  } finally {
+    setMemberAttendanceBusy(false);
+  }
+  }
   if (!supabaseReady) {
     return <div className="setup">
       <h1>FITNESS HUB</h1>
@@ -547,7 +576,47 @@ const [pinSaving, setPinSaving] = useState(false);
 </div>}
       {tab === "Attendance" && <section className="panel">
   <h2>Member Attendance</h2>
+<form onSubmit={submitMemberAttendance}>
+  <h3>Member Self Check-in / Check-out</h3>
 
+  <label>Registered phone number
+    <input
+      type="tel"
+      value={memberPhone}
+      onChange={e => setMemberPhone(e.target.value)}
+      required
+    />
+  </label>
+
+  <label>Attendance PIN
+    <input
+      type="password"
+      inputMode="numeric"
+      maxLength={4}
+      value={memberPin}
+      onChange={e => setMemberPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+      required
+    />
+  </label>
+
+  <label>Action
+    <select
+      value={memberAction}
+      onChange={e => setMemberAction(e.target.value)}
+    >
+      <option value="checkin">Check In</option>
+      <option value="checkout">Check Out</option>
+    </select>
+  </label>
+
+  <button disabled={memberAttendanceBusy}>
+    {memberAttendanceBusy ? "Please wait..." : "Submit Attendance"}
+  </button>
+
+  {memberAttendanceMessage && (
+    <p>{memberAttendanceMessage}</p>
+  )}
+</form>
   <form onSubmit={markAttendance}>
     <label>Choose member
       <select
