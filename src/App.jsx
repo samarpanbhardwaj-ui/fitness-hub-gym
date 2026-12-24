@@ -4,14 +4,14 @@ import {
   Dumbbell, Users, Wallet, Activity,
   CalendarCheck, LogOut, Plus, RefreshCw
 } from "lucide-react";
-
+import Registration from "./Registration.jsx";
 const money = n => new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
   maximumFractionDigits: 0
 }).format(Number(n || 0));
 
-export default function App() {
+function DashboardApp() {
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -1127,4 +1127,10 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
       </tbody>
     </table>
   </div> : <p className="muted">No members to display.</p>;
+}
+  export default function App() {
+  const isRegistration =
+    new URLSearchParams(window.location.search).get("register") === "1";
+
+  return isRegistration ? <Registration /> : <DashboardApp />;
 }
