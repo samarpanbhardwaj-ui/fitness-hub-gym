@@ -314,7 +314,16 @@ export default function App() {
         <h2>Payment history</h2>
         {payments.map(p => <div className="item" key={p.id}>
           <b>{money(p.amount)}</b>
-          <span>{p.payment_date} · {p.payment_method}</span>
+          <span>
+  {members.find(m => m.id === p.member_id)?.full_name || "Unknown member"}
+  {" · "}
+  {new Date(p.payment_date).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  })}
+  {" · "}
+  {p.payment_method}
+</span>
         </div>)}
       </section>}
 
