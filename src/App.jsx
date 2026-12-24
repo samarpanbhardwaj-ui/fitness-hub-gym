@@ -553,7 +553,47 @@ function whatsappReminderLink(member, membership, daysLeft) {
         </div>
         <MemberTable rows={members} memberships={memberships} plans={plans} />
       </section>}
+      {tab === "Expiry" && <>
+        <section className="panel">
+          <h2>Memberships expiring in the next 3 days</h2>
 
+          {expiringRows.length ? expiringRows.map(({ member, membership, daysLeft }) => {
+            const link = whatsappReminderLink(member, membership, daysLeft);
+
+            return <div className="item" key={membership.id}>
+              <div>
+                <b>{member.full_name}</b>
+                <p className="muted">
+                  {member.phone} · Expires {membership.end_date}
+                  · {daysLeft} day(s) remaining
+                </p>
+              </div>
+
+              {link
+                ? <a href={link} target="_blank" rel="noopener noreferrer">
+                    WhatsApp reminder
+                  </a>
+                : <span className="muted">Check phone number</span>}
+            </div>;
+          }) : <p className="muted">No memberships expiring in the next 3 days.</p>}
+        </section>
+
+        <section className="panel">
+          <h2>Expired memberships</h2>
+
+          {expiredRows.length ? expiredRows.map(({ member, membership }) =>
+            <div className="item" key={membership.id}>
+              <div>
+                <b>{member.full_name}</b>
+                <p className="muted">
+                  {member.phone} · Expired {membership.end_date}
+                </p>
+              </div>
+              <span className="status">Expired</span>
+            </div>
+          ) : <p className="muted">No expired memberships.</p>}
+        </section>
+      </>}
       {tab === "Plans" && <section className="panel">
         <h2>Membership plans</h2>
         {plans.map(p => <div className="item" key={p.id}>
