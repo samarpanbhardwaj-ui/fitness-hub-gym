@@ -434,8 +434,8 @@ const [paymentForm, setPaymentForm] = useState({
       <select value={paymentForm.payment_method}
         onChange={e => setPaymentForm({...paymentForm, payment_method: e.target.value})}>
         <option value="cash">Cash</option>
-        <option value="UPI">UPI</option>
-        <option value="bank transfer">Bank transfer</option>
+        <option value="upi">UPI</option>
+        <option value="bank_transfer">Bank transfer</option>
       </select>
     </label>
 
