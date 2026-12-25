@@ -59,6 +59,13 @@ const [memberPin, setMemberPin] = useState("");
 const [memberAction, setMemberAction] = useState("checkin");
 const [memberAttendanceMessage, setMemberAttendanceMessage] = useState("");
 const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
+  const [showPlanForm, setShowPlanForm] = useState(false);
+const [editingPlan, setEditingPlan] = useState(null);
+const [planForm, setPlanForm] = useState({
+  plan_name: "",
+  price: "",
+  duration_days: ""
+});
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) =>
