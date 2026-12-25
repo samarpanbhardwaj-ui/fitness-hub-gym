@@ -684,6 +684,59 @@ function whatsappReminderLink(member, membership, daysLeft) {
           <Stat icon={<CalendarCheck />}
             label="Attendance records" value={attendance.length} />
         </section>
+        
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Monthly Earnings</h2>
+              <p className="muted">
+                {new Date().getFullYear()} collection report
+              </p>
+            </div>
+            <div>
+              <b>{money(yearlyEarnings)}</b>
+              <p className="muted">Yearly total</p>
+            </div>
+          </div>
+
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
+            gap: "12px",
+            alignItems: "end",
+            marginTop: "24px"
+          }}>
+            {monthNames.map((month, index) => {
+              const max = Math.max(...monthlyEarnings, 1);
+              const amount = monthlyEarnings[index];
+              const height = Math.max(4, (amount / max) * 140);
+
+              return (
+                <div key={month} style={{ textAlign: "center" }}>
+                  <b style={{ fontSize: "11px" }}>
+                    {amount > 0 ? money(amount) : "₹0"}
+                  </b>
+                  <div style={{
+                    height: "145px",
+                    display: "flex",
+                    alignItems: "end",
+                    margin: "8px 0"
+                  }}>
+                    <div style={{
+                      height: height + "px",
+                      width: "100%",
+                      background: "#c9a66b",
+                      borderRadius: "6px 6px 0 0"
+                    }} />
+                  </div>
+                  <span style={{ fontSize: "11px" }}>
+                    {month.slice(0, 3)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
         <section className="panel">
           <h2>Recent members</h2>
           <MemberTable
