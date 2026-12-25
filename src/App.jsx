@@ -5,6 +5,16 @@ import {
   CalendarCheck, LogOut, Plus, RefreshCw
 } from "lucide-react";
 import Registration from "./Registration.jsx";
+function latestMembershipForMember(records, memberId) {
+  return records
+    .filter(item => item.member_id === memberId)
+    .sort((a, b) => {
+      const startCompare = String(b.start_date || "").localeCompare(String(a.start_date || ""));
+      if (startCompare !== 0) return startCompare;
+      return String(b.end_date || "").localeCompare(String(a.end_date || ""));
+    })[0] || null;
+}
+
 const money = n => new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -258,11 +268,7 @@ setRegistrationToken(settingsData?.registration_token || "");
       throw new Error("Enter a valid payment amount.");
     }
 
-    const previous = memberships
-      .filter(m => m.member_id === renewingMember.id)
-      .sort((a, b) =>
-        String(b.end_date).localeCompare(String(a.end_date))
-      )[0];
+    const previous = latestMembershipForMember(memberships, renewingMember.id);
 
     const start = new Date();
     start.setHours(0, 0, 0, 0);
@@ -424,9 +430,7 @@ setRegistrationToken(settingsData?.registration_token || "");
       );
       if (!member) throw new Error("Select a member.");
 
-      const membership = memberships.find(
-        x => x.member_id === member.id
-      );
+      const membership = latestMembershipForMember(memberships, member.id);
       if (!membership) throw new Error("Membership not found.");
 
       const amount = Number(paymentForm.amount);
@@ -465,7 +469,8 @@ setRegistrationToken(settingsData?.registration_token || "");
         await supabase
           .from("memberships")
           .update({ amount_paid: previousPaid })
-          .eq("id", membership.id);
+          .eq("id", membership.id)
+          .eq("gym_id", gym.id);
         throw paymentError;
       }
 
@@ -495,14 +500,15 @@ setRegistrationToken(settingsData?.registration_token || "");
 
     const today = new Date().toISOString().slice(0, 10);
 
-    const membership = memberships.find(
-      m => m.member_id === member.id &&
-      m.start_date <= today &&
-      m.end_date >= today &&
-      Number(m.balance) >= 0
-    );
+    const membership = latestMembershipForMember(memberships, member.id);
 
-    if (!membership) {
+    const hasValidMembership = membership &&
+      membership.status === "active" &&
+      membership.start_date <= today &&
+      membership.end_date >= today &&
+      Number(membership.balance ?? (Number(membership.total_fee || 0) - Number(membership.amount_paid || 0))) >= 0;
+
+    if (!hasValidMembership) {
       throw new Error("No valid active membership found.");
     }
 
@@ -1447,7 +1453,7 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
       </thead>
       <tbody>
         {rows.map(m => {
-          const membership = memberships.find(x => x.member_id === m.id);
+          const membership = latestMembershipForMember(memberships, m.id);
           const plan = plans.find(p => p.id === membership?.plan_id);
           const total = Number(membership?.total_fee || 0);
           const paid = Number(membership?.amount_paid || 0);
