@@ -186,6 +186,62 @@ setRegistrationToken(settingsData?.registration_token || "");
 
     setBusy(false);
   }
+  async function savePlan(e) {
+  e.preventDefault();
+  setBusy(true);
+  setMessage("");
+
+  try {
+    const name = planForm.plan_name.trim();
+    const price = Number(planForm.price);
+    const days = Number(planForm.duration_days);
+
+    if (!name || price <= 0 || days <= 0) {
+      throw new Error("Enter a valid plan name, price and duration.");
+    }
+
+    const planData = {
+      plan_name: name,
+      price,
+      duration_days: days
+    };
+
+    let result;
+
+    if (editingPlan) {
+      result = await supabase
+        .from("membership_plans")
+        .update(planData)
+        .eq("id", editingPlan.id)
+        .eq("gym_id", gym.id);
+    } else {
+      result = await supabase
+        .from("membership_plans")
+        .insert({
+          ...planData,
+          gym_id: gym.id,
+          is_active: true
+        });
+    }
+
+    if (result.error) throw result.error;
+
+    setShowPlanForm(false);
+    setEditingPlan(null);
+    setPlanForm({
+      plan_name: "",
+      price: "",
+      duration_days: ""
+    });
+
+    await loadData();
+    setMessage(editingPlan ? "Plan updated successfully!" : "Plan added successfully!");
+  } catch (error) {
+    setMessage(error.message);
+  }
+
+  setBusy(false);
+  }
   async function renewMembership(e) {
   e.preventDefault();
   setBusy(true);
