@@ -564,6 +564,14 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
   const revenue = payments.reduce(
     (sum, p) => sum + Number(p.amount || 0), 0
   );
+
+const currentYear = new Date().getFullYear();
+
+const earningsYears = Array.from(
+  { length: 8 },
+  (_, index) => currentYear - 5 + index
+);
+
 const monthlyEarnings = Array.from({ length: 12 }, (_, month) => {
   return payments
     .filter(payment => {
@@ -572,7 +580,7 @@ const monthlyEarnings = Array.from({ length: 12 }, (_, month) => {
       );
 
       return (
-        date.getFullYear() === new Date().getFullYear() &&
+        date.getFullYear() === Number(earningsYear) &&
         date.getMonth() === month
       );
     })
@@ -588,6 +596,7 @@ const monthNames = [
   "May", "June", "July", "August",
   "September", "October", "November", "December"
 ];
+  
   const expiryRows = members.map(member => {
   const records = memberships
     .filter(m => m.member_id === member.id)
@@ -689,11 +698,26 @@ function whatsappReminderLink(member, membership, daysLeft) {
           <div className="panel-head">
             <div>
               <h2>Monthly Earnings</h2>
-              <p className="muted">
-                {new Date().getFullYear()} collection report
-              </p>
-            </div>
-            <div>
+              
+<select
+  value={earningsYear}
+  onChange={e => setEarningsYear(Number(e.target.value))}
+  style={{
+    marginTop: "10px",
+    padding: "9px 12px",
+    background: "#111214",
+    color: "#c9a66b",
+    border: "1px solid #c9a66b",
+    borderRadius: "8px",
+    fontSize: "14px"
+  }}
+>
+  {earningsYears.map(year => (
+    <option key={year} value={year}>{year}</option>
+  ))}
+</select>
+</div>
+<div>
               <b>{money(yearlyEarnings)}</b>
               <p className="muted">Yearly total</p>
             </div>
