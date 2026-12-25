@@ -1043,10 +1043,77 @@ onRenew={m => {
         {pinSaving ? "Saving..." : "Save Attendance PIN"}
       </button>
     </form>
+  <div className="item" style={{ marginTop: "24px" }}>
+  <div>
+    <h2>Member Registration QR</h2>
+    <p className="muted">
+      Show this QR code to new members for registration.
+    </p>
+  </div>
+
+  <button
+    type="button"
+    disabled={!registrationToken}
+    onClick={() => setShowRegistrationQR(true)}
+  >
+    Show Registration QR
+  </button>
+</div>
+
+{showRegistrationQR && (
+  <div className="modal-backdrop">
+    <div className="modal">
+      <div className="panel-head">
+        <h2>Registration QR Code</h2>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setShowRegistrationQR(false)}
+        >
+          Close
+        </button>
+      </div>
+
+      <p className="muted">
+        Members can scan this QR code to open the registration page.
+      </p>
+
+      <img
+        src={`https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
+          `${window.location.origin}/?register=${registrationToken}`
+        )}`}
+        alt="Gym Registration QR Code"
+        style={{
+          display: "block",
+          width: "100%",
+          maxWidth: "300px",
+          margin: "20px auto",
+          borderRadius: "12px",
+          background: "white",
+          padding: "10px"
+        }}
+      />
+
+      <a
+        href={`https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
+          `${window.location.origin}/?register=${registrationToken}`
+        )}`}
+        download="fitness-hub-registration-qr.png"
+        className="button"
+        style={{
+          display: "block",
+          textAlign: "center",
+          textDecoration: "none"
+        }}
+      >
+        Download QR Code
+              </a>
+        </div>
+      </div>
+    )}
   </section>
 )}
-    </main>
-
+</main>
     {showAdd && <div className="modal-backdrop">
       <form className="modal" onSubmit={addMember}>
         <div className="panel-head">
