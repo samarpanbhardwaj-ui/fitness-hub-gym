@@ -51,6 +51,8 @@ const [manualMember, setManualMember] = useState("");
 const [attendanceMode, setAttendanceMode] = useState("checkin");
   const [showSettings, setShowSettings] = useState(false);
 const [attendancePin, setAttendancePin] = useState("");
+const [registrationToken, setRegistrationToken] = useState("");
+const [showRegistrationQR, setShowRegistrationQR] = useState(false);
 const [pinSaving, setPinSaving] = useState(false);
 const [memberPhone, setMemberPhone] = useState("");
 const [memberPin, setMemberPin] = useState("");
@@ -91,7 +93,15 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
         .single();
       if (gymErr) throw gymErr;
       setGym(g);
+const { data: settingsData, error: settingsError } = await supabase
+  .from("gym_settings")
+  .select("registration_token")
+  .eq("gym_id", gu.gym_id)
+  .maybeSingle();
 
+if (settingsError) throw settingsError;
+
+setRegistrationToken(settingsData?.registration_token || "");
       const [m, p, ms, pa, a] = await Promise.all([
   supabase.from("members").select("*")
     .eq("gym_id", gu.gym_id)
