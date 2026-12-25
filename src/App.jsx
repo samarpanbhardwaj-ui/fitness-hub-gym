@@ -23,6 +23,7 @@ function DashboardApp() {
   const [payments, setPayments] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [tab, setTab] = useState("Overview");
+  const [earningsYear, setEarningsYear] = useState(new Date().getFullYear());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [showAdd, setShowAdd] = useState(false);
@@ -563,7 +564,31 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
   const revenue = payments.reduce(
     (sum, p) => sum + Number(p.amount || 0), 0
   );
-const expiryRows = members.map(member => {
+const monthlyEarnings = Array.from({ length: 12 }, (_, month) => {
+  return payments
+    .filter(payment => {
+      const date = new Date(
+        payment.payment_date || payment.created_at
+      );
+
+      return (
+        date.getFullYear() === new Date().getFullYear() &&
+        date.getMonth() === month
+      );
+    })
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+});
+
+const yearlyEarnings = monthlyEarnings.reduce(
+  (sum, amount) => sum + amount, 0
+);
+
+const monthNames = [
+  "January", "February", "March", "April",
+  "May", "June", "July", "August",
+  "September", "October", "November", "December"
+];
+  const expiryRows = members.map(member => {
   const records = memberships
     .filter(m => m.member_id === member.id)
     .sort((a, b) => String(b.end_date).localeCompare(String(a.end_date)));
