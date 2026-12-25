@@ -568,7 +568,7 @@ const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
 const currentYear = new Date().getFullYear();
 
 const earningsYears = Array.from(
-  { length: 8 },
+  { length: 6 },
   (_, index) => currentYear - 5 + index
 );
 
