@@ -20,7 +20,6 @@ export default function Registration() {
     full_name: "",
     phone: "",
     plan_id: "",
-    amount_paid: "",
     payment_method: "cash"
   });
 
@@ -64,49 +63,35 @@ export default function Registration() {
     setSaving(true);
     setError("");
 
-    const amount = Number(form.amount_paid);
-
     if (!selectedPlan) {
       setError("Please select a membership plan.");
       setSaving(false);
       return;
     }
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setError("Enter the actual amount paid at reception.");
-      setSaving(false);
-      return;
-    }
-
-    if (amount > Number(selectedPlan.price)) {
-      setError("Amount cannot exceed the membership plan price.");
-      setSaving(false);
-      return;
-    }
-
-    const { data, error } = await supabase.rpc(
-      "register_member_from_qr",
-      {
-        p_registration_token: token,
-        p_full_name: form.full_name.trim(),
-        p_phone: form.phone,
-        p_plan_id: form.plan_id,
-        p_amount_paid: amount,
-        p_payment_method: form.payment_method
-      }
-    );
-
-    if (error) {
-      setError(
-        error.message.includes("members_gym_id_mobile_key")
-          ? "This mobile number is already registered."
-          : error.message
+    try {
+      const { data, error } = await supabase.rpc(
+        "register_member_from_qr",
+        {
+          p_registration_token: token,
+          p_full_name: form.full_name.trim(),
+          p_phone: form.phone,
+          p_plan_id: form.plan_id,
+          p_payment_method: form.payment_method
+        }
       );
-    } else {
-      setSuccessData(data);
-    }
 
-    setSaving(false);
+      if (error) throw error;
+      setSuccessData(data);
+    } catch (err) {
+      setError(
+        err.message?.includes("members_gym_id_mobile_key")
+          ? "This mobile number is already registered."
+          : (err.message || "Registration failed. Please try again.")
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -188,8 +173,7 @@ export default function Registration() {
                 onChange={e =>
                   setForm({
                     ...form,
-                    plan_id: e.target.value,
-                    amount_paid: ""
+                    plan_id: e.target.value
                   })
                 }
                 style={styles.input}
@@ -210,23 +194,6 @@ export default function Registration() {
             )}
 
             <label style={styles.label}>
-              Amount Paid at Reception (₹)
-              <input
-                required
-                type="number"
-                min="1"
-                max={selectedPlan ? selectedPlan.price : undefined}
-                step="0.01"
-                value={form.amount_paid}
-                onChange={e =>
-                  setForm({ ...form, amount_paid: e.target.value })
-                }
-                style={styles.input}
-                placeholder="Enter actual amount received"
-              />
-            </label>
-
-            <label style={styles.label}>
               Payment Method
               <select
                 required
@@ -245,8 +212,9 @@ export default function Registration() {
             </label>
 
             <p style={styles.note}>
-              Submit only after reception staff has confirmed your payment.
-              The amount entered will be recorded in your payment history.
+              Full plan payment must be collected and confirmed by reception
+              before registration. The selected plan fee will be recorded
+              in payment history.
             </p>
 
             <button
