@@ -979,7 +979,10 @@ onRenew={m => {
         onChange={e => setPaymentForm({...paymentForm, member_id: e.target.value})}
         required>
         <option value="">Choose member</option>
-        {members.filter(m => memberships.some(x => x.member_id === m.id && Number(x.balance) > 0)).map(m =>
+        {members.filter(m => {
+          const latest = latestMembershipForMember(memberships, m.id);
+          return latest && Number(latest.balance ?? (Number(latest.total_fee || 0) - Number(latest.amount_paid || 0))) > 0;
+        }).map(m =>
           <option key={m.id} value={m.id}>{m.full_name} - {m.phone}</option>
         )}
       </select>
@@ -1155,10 +1158,12 @@ onRenew={m => {
     );
   };
 
-  const active = memberships.filter(m =>
-    m.status === "active" &&
-    m.end_date >= new Date().toISOString().slice(0, 10)
-  ).length;
+  const today = new Date().toISOString().slice(0, 10);
+  const active = members.filter(member => {
+    const latest = latestMembershipForMember(memberships, member.id);
+    return latest && latest.status === "active" &&
+      latest.start_date <= today && latest.end_date >= today;
+  }).length;
 
   const expired = memberships.filter(m =>
     m.end_date < new Date().toISOString().slice(0, 10)
