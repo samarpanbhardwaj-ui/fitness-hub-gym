@@ -722,6 +722,7 @@ function whatsappReminderLink(member, membership, daysLeft) {
   "Plans",
   "Payments",
   "Attendance",
+  "Progress Charts",
   "Gym Settings"
 ];
 
@@ -1079,7 +1080,125 @@ onRenew={m => {
     </div>
   ))}
 </section>}
-    {tab === "Gym Settings" && (
+   {tab === "Progress Charts" && (() => {
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const date = new Date();
+    date.setDate(1);
+    date.setMonth(date.getMonth() - (5 - i));
+    return {
+      name: date.toLocaleString("en-IN", { month: "short" }),
+      month: date.getMonth(),
+      year: date.getFullYear()
+    };
+  });
+
+  const getMonthly = (items, dateField, valueField) =>
+    months.map(m =>
+      items
+        .filter(item => {
+          const d = new Date(item[dateField]);
+          return d.getMonth() === m.month &&
+            d.getFullYear() === m.year;
+        })
+        .reduce((sum, item) =>
+          sum + (valueField ? Number(item[valueField] || 0) : 1), 0)
+    );
+
+  const revenueData = getMonthly(payments, "payment_date", "amount");
+  const memberData = getMonthly(members, "created_at");
+  const attendanceData = getMonthly(attendance, "check_in_at");
+
+  const BarChart = ({ title, data, format = v => v }) => {
+    const max = Math.max(...data, 1);
+
+    return (
+      <div className="panel">
+        <h2>{title}</h2>
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
+          gap: "10px",
+          alignItems: "end",
+          marginTop: "24px"
+        }}>
+          {data.map((value, i) => (
+            <div key={i} style={{ textAlign: "center" }}>
+              <b style={{ fontSize: "11px" }}>
+                {format(value)}
+              </b>
+              <div style={{
+                height: "130px",
+                display: "flex",
+                alignItems: "end",
+                margin: "8px 0"
+              }}>
+                <div style={{
+                  height: Math.max(4, value / max * 120) + "px",
+                  width: "100%",
+                  background: "#c9a66b",
+                  borderRadius: "5px 5px 0 0"
+                }} />
+              </div>
+              <span style={{ fontSize: "12px" }}>
+                {months[i].name}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const active = memberships.filter(m =>
+    m.status === "active" &&
+    m.end_date >= new Date().toISOString().slice(0, 10)
+  ).length;
+
+  const expired = memberships.filter(m =>
+    m.end_date < new Date().toISOString().slice(0, 10)
+  ).length;
+
+  return (
+    <>
+      <section className="stats">
+        <Stat icon={<Users />} label="Total Members"
+          value={members.length} />
+        <Stat icon={<Wallet />} label="Total Revenue"
+          value={money(revenue)} />
+        <Stat icon={<Activity />} label="Total Attendance"
+          value={attendance.length} />
+        <Stat icon={<CalendarCheck />} label="Active Memberships"
+          value={active} />
+      </section>
+
+      <BarChart title="Monthly Revenue"
+        data={revenueData} format={money} />
+
+      <BarChart title="New Member Registrations"
+        data={memberData} />
+
+      <BarChart title="Monthly Attendance"
+        data={attendanceData} />
+
+      <section className="panel">
+        <h2>Membership Overview</h2>
+        <div className="item">
+          <b>Active Memberships</b>
+          <strong>{active}</strong>
+        </div>
+        <div className="item">
+          <b>Expired Memberships</b>
+          <strong>{expired}</strong>
+        </div>
+        <div className="item">
+          <b>Total Memberships</b>
+          <strong>{memberships.length}</strong>
+        </div>
+      </section>
+    </>
+  );
+})()} 
+      {tab === "Gym Settings" && (
   <section className="panel">
     <h2>Attendance Verification PIN</h2>
     <p className="muted">
