@@ -677,11 +677,7 @@ const monthNames = [
 ];
   
   const expiryRows = members.map(member => {
-  const records = memberships
-    .filter(m => m.member_id === member.id)
-    .sort((a, b) => String(b.end_date).localeCompare(String(a.end_date)));
-
-  const membership = records[0];
+  const membership = latestMembershipForMember(memberships, member.id);
   if (!membership || !membership.end_date) return null;
 
   const today = new Date();
