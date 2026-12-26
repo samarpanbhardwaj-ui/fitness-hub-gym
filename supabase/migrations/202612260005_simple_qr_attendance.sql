@@ -13,6 +13,7 @@ DECLARE
   v_gym_id uuid;
   v_member_id uuid;
   v_member_name text;
+  v_member_status text;
   v_today date := (pg_catalog.now() AT TIME ZONE 'Asia/Kolkata')::date;
   v_valid_membership boolean;
 BEGIN
@@ -35,16 +36,20 @@ BEGIN
 
   -- Lock the matching member row to prevent two simultaneous requests
   -- from creating duplicate attendance entries.
-  SELECT m.id, m.full_name INTO v_member_id, v_member_name
+  SELECT m.id, m.full_name, m.status
+  INTO v_member_id, v_member_name, v_member_status
   FROM public.members AS m
   WHERE m.gym_id = v_gym_id
     AND m.phone = pg_catalog.regexp_replace(p_phone, '[^0-9]', '', 'g')
-    AND m.status = 'active'
   LIMIT 1
   FOR UPDATE;
 
   IF v_member_id IS NULL THEN
-    RAISE EXCEPTION 'Member not found or inactive. Please contact reception.';
+    RAISE EXCEPTION 'No member found for this mobile number.';
+  END IF;
+
+  IF v_member_status <> 'active' THEN
+    RAISE EXCEPTION 'This member account is inactive. Please contact reception.';
   END IF;
 
   SELECT (
