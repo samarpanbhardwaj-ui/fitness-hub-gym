@@ -16,6 +16,11 @@ ALTER TABLE public.member_registrations
   ADD CONSTRAINT member_registrations_payment_method_check
   CHECK (payment_method IS NULL OR payment_method IN ('cash','upi'));
 
+-- Disable the legacy public QR function that immediately created a paid membership.
+-- New QR registrations must use the pending-payment workflow below.
+REVOKE EXECUTE ON FUNCTION public.register_member_from_qr(uuid,text,text,uuid,text)
+  FROM PUBLIC, anon, authenticated;
+
 -- Replace the old public three-argument submission function with a plan-aware version.
 REVOKE EXECUTE ON FUNCTION public.submit_member_registration(uuid,text,text)
   FROM PUBLIC, anon, authenticated;
