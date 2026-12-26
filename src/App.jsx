@@ -545,71 +545,73 @@ setRegistrationToken(settingsData?.registration_token || "");
   }
 
   async function markAttendance(e) {
-  e.preventDefault();
-  setBusy(true);
-  setMessage("");
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
 
-  try {
-    const member = members.find(m => m.id === manualMember);
-    if (!member) throw new Error("Please select a member.");
+    try {
+      const member = members.find(m => m.id === manualMember);
+      if (!member) throw new Error("Please select a member.");
 
-    const today = localDateString();
+      const today = localDateString();
+      const membership = latestMembershipForMember(memberships, member.id);
+      const hasValidMembership = membership &&
+        membership.status === "active" &&
+        membership.start_date <= today &&
+        membership.end_date >= today &&
+        Number(membership.balance ?? (Number(membership.total_fee || 0) - Number(membership.amount_paid || 0))) >= 0;
 
-    const membership = latestMembershipForMember(memberships, member.id);
-
-    const hasValidMembership = membership &&
-      membership.status === "active" &&
-      membership.start_date <= today &&
-      membership.end_date >= today &&
-      Number(membership.balance ?? (Number(membership.total_fee || 0) - Number(membership.amount_paid || 0))) >= 0;
-
-    if (!hasValidMembership) {
-      throw new Error("No valid active membership found.");
-    }
-
-    const { data: existing, error: checkError } = await supabase
-      .from("attendance")
-      .select("id, check_out_at")
-      .eq("member_id", member.id)
-      .eq("attendance_date", today)
-      .maybeSingle();
-
-    if (checkError) throw checkError;
-
-    if (attendanceMode === "checkin") {
-      if (existing) throw new Error("Member already checked in today.");
-
-      const { error } = await supabase.from("attendance").insert({
-        gym_id: gym.id,
-        member_id: member.id,
-        attendance_date: today,
-        check_in_at: new Date().toISOString()
-      });
-
-      if (error) throw error;
-      setMessage("Member checked in successfully!");
-    } else {
-      if (!existing || existing.check_out_at) {
-        throw new Error("No open check-in found for this member.");
+      if (!hasValidMembership) {
+        throw new Error("No valid active membership found.");
       }
 
-      const { error } = await supabase
+      const { data: existing, error: checkError } = await supabase
         .from("attendance")
-        .update({ check_out_at: new Date().toISOString() })
-        .eq("id", existing.id);
+        .select("id, check_out_at")
+        .eq("gym_id", gym.id)
+        .eq("member_id", member.id)
+        .eq("attendance_date", today)
+        .maybeSingle();
 
-      if (error) throw error;
-      setMessage("Member checked out successfully!");
+      if (checkError) throw checkError;
+
+      if (attendanceMode === "checkin") {
+        if (existing) throw new Error("Member already checked in today.");
+
+        const { error } = await supabase.from("attendance").insert({
+          gym_id: gym.id,
+          member_id: member.id,
+          attendance_date: today,
+          check_in_at: new Date().toISOString()
+        });
+
+        if (error) throw error;
+        setMessage("Member checked in successfully!");
+      } else {
+        if (!existing || existing.check_out_at) {
+          throw new Error("No open check-in found for this member.");
+        }
+
+        const { error } = await supabase
+          .from("attendance")
+          .update({ check_out_at: new Date().toISOString() })
+          .eq("id", existing.id)
+          .eq("gym_id", gym.id);
+
+        if (error) throw error;
+        setMessage("Member checked out successfully!");
+      }
+
+      setManualMember("");
+      await loadData();
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
     }
-
-    setManualMember("");
-    await loadData();
-  } catch (error) {
-    setMessage(error.message);
   }
 
-  setBusy(false);
-  } async function saveAttendancePin(e) {
+  async function saveAttendancePin(e) {
   e.preventDefault();
 
   if (!/^\d{4}$/.test(attendancePin)) {
