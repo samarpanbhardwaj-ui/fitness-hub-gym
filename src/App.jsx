@@ -362,8 +362,8 @@ setRegistrationToken(settingsData?.registration_token || "");
       if (!form.full_name.trim() || !form.phone.trim()) {
         throw new Error("Enter member name and phone number.");
       }
-      const phone = form.phone.replace(/\\D/g, "");
-      if (!/^\\d{10}$/.test(phone)) {
+      const phone = form.phone.replace(/\D/g, "");
+      if (!/^\d{10}$/.test(phone)) {
         throw new Error("Enter a valid 10-digit mobile number.");
       }
 
