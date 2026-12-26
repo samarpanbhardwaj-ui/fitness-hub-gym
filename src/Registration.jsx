@@ -15,6 +15,7 @@ export default function Registration() {
   ).get("register");
 
   const [gymName, setGymName] = useState("FITNESS HUB");
+  const [gymId, setGymId] = useState("");
   const [plans, setPlans] = useState([]);
   const [form, setForm] = useState({
     full_name: "",
@@ -48,6 +49,7 @@ export default function Registration() {
 
         if (error) throw error;
         setGymName(data?.gym_name || "FITNESS HUB");
+        setGymId(data?.gym_id || "");
         setPlans(Array.isArray(data?.plans) ? data.plans : []);
       } catch (loadError) {
         setError(loadError.message || "Unable to load registration details.");
@@ -84,9 +86,9 @@ export default function Registration() {
 
     try {
       const { data, error } = await supabase.rpc(
-        "register_member_from_qr",
+        "submit_member_registration",
         {
-          p_registration_token: token,
+          p_gym_id: gymId,
           p_full_name: form.full_name.trim(),
           p_phone: form.phone,
           p_plan_id: form.plan_id,
@@ -121,25 +123,13 @@ export default function Registration() {
           <p>Loading membership plans...</p>
         ) : successData ? (
           <div style={styles.success}>
-            <h2>Registration Successful!</h2>
-
-            <p>Your membership has been registered successfully.</p>
-
-            <p>
-              Amount received: <strong>{money(successData.amount_paid ?? selectedPlan?.price ?? 0)}</strong>
-            </p>
-
-            <p>
-              Remaining balance: <strong>{money(successData.balance ?? 0)}</strong>
-            </p>
-
-            <p>
-              Payment status: <strong>
-                {successData.payment_status?.toUpperCase()}
-              </strong>
-            </p>
-
-            <p>Your payment has been added to Payment History.</p>
+            <h2>Application Submitted!</h2>
+            <p>Your registration request is received and awaiting payment confirmation.</p>
+            <p>Selected plan: <strong>{selectedPlan?.plan_name}</strong></p>
+            <p>Plan fee: <strong>{money(selectedPlan?.price)}</strong></p>
+            <p>Payment method: <strong>{form.payment_method.toUpperCase()}</strong></p>
+            <p><strong>Status: PENDING PAYMENT</strong></p>
+            <p>Your membership will become active only after gym staff verifies and confirms your payment.</p>
           </div>
         ) : (
           <form onSubmit={submit} style={styles.form}>
@@ -218,17 +208,19 @@ export default function Registration() {
               >
                 <option value="cash">Cash</option>
                 <option value="upi">UPI</option>
-                <option value="card">Card</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="other">Other</option>
-              </select>
+               </select>
             </label>
 
             <p style={styles.note}>
-              Full plan payment must be collected and confirmed by reception
-              before registration. The selected plan fee will be recorded
-              in payment history.
+              Your application remains pending. Pay the selected plan fee and ask gym staff to verify it.
+              Your membership and payment record will be created only after staff confirms payment.
             </p>
+            {form.payment_method === "upi" && (
+              <p style={styles.note}>
+                Please obtain the gym's official UPI payment details from reception.
+                The UPI QR will appear here once the owner provides it.
+              </p>
+            )}
 
             <button
               type="submit"
