@@ -40,19 +40,20 @@ export default function Registration() {
         return;
       }
 
-      const { data, error } = await supabase.rpc(
-        "get_qr_registration_info",
-        { p_registration_token: token }
-      );
+      try {
+        const { data, error } = await supabase.rpc(
+          "get_qr_registration_info",
+          { p_registration_token: token }
+        );
 
-      if (error) {
-        setError("Unable to load registration details.");
-      } else {
-        setGymName(data.gym_name || "FITNESS HUB");
-        setPlans(data.plans || []);
+        if (error) throw error;
+        setGymName(data?.gym_name || "FITNESS HUB");
+        setPlans(Array.isArray(data?.plans) ? data.plans : []);
+      } catch (loadError) {
+        setError(loadError.message || "Unable to load registration details.");
+      } finally {
+        setLoading(false);
       }
-
-      setLoading(false);
     }
 
     loadPlans();
@@ -65,6 +66,18 @@ export default function Registration() {
 
     if (!selectedPlan) {
       setError("Please select a membership plan.");
+      setSaving(false);
+      return;
+    }
+
+    if (!/^[0-9]{10}$/.test(form.phone)) {
+      setError("Enter a valid 10-digit mobile number.");
+      setSaving(false);
+      return;
+    }
+
+    if (!token) {
+      setError("Invalid registration link.");
       setSaving(false);
       return;
     }
