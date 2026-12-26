@@ -5,6 +5,25 @@ import {
   CalendarCheck, LogOut, Plus, RefreshCw
 } from "lucide-react";
 import Registration from "./Registration.jsx";
+import MemberAttendance from "./MemberAttendance.jsx";
+import QRLanding from "./QRLanding.jsx";
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function latestMembershipForMember(records, memberId) {
+  return records
+    .filter(item => item.member_id === memberId)
+    .sort((a, b) => {
+      const startCompare = String(b.start_date || "").localeCompare(String(a.start_date || ""));
+      if (startCompare !== 0) return startCompare;
+      return String(b.end_date || "").localeCompare(String(a.end_date || ""));
+    })[0] || null;
+}
+
 const money = n => new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -22,6 +41,7 @@ function DashboardApp() {
   const [memberships, setMemberships] = useState([]);
   const [payments, setPayments] = useState([]);
   const [attendance, setAttendance] = useState([]);
+  const [pendingRegistrations, setPendingRegistrations] = useState([]);
   const [tab, setTab] = useState("Overview");
   const [earningsYear, setEarningsYear] = useState(new Date().getFullYear());
   const [busy, setBusy] = useState(false);
@@ -48,17 +68,9 @@ const [renewalForm, setRenewalForm] = useState({
 });
  const [showScanner, setShowScanner] = useState(false);
 const [manualMember, setManualMember] = useState("");
-const [attendanceMode, setAttendanceMode] = useState("checkin");
   const [showSettings, setShowSettings] = useState(false);
-const [attendancePin, setAttendancePin] = useState("");
 const [registrationToken, setRegistrationToken] = useState("");
 const [showRegistrationQR, setShowRegistrationQR] = useState(false);
-const [pinSaving, setPinSaving] = useState(false);
-const [memberPhone, setMemberPhone] = useState("");
-const [memberPin, setMemberPin] = useState("");
-const [memberAction, setMemberAction] = useState("checkin");
-const [memberAttendanceMessage, setMemberAttendanceMessage] = useState("");
-const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
   const [showPlanForm, setShowPlanForm] = useState(false);
 const [editingPlan, setEditingPlan] = useState(null);
 const [planForm, setPlanForm] = useState({
@@ -139,6 +151,11 @@ setRegistrationToken(settingsData?.registration_token || "");
       setMemberships(ms.data || []);
       setPayments(pa.data || []);
       setAttendance(a.data || []);
+      const { data: pendingData, error: pendingError } = await supabase.rpc(
+        "get_pending_member_registrations", { p_gym_id: gu.gym_id }
+      );
+      if (pendingError) throw pendingError;
+      setPendingRegistrations(pendingData || []);
     } catch (e) {
       setMessage(e.message);
     }
@@ -243,211 +260,250 @@ setRegistrationToken(settingsData?.registration_token || "");
   setBusy(false);
   }
   async function renewMembership(e) {
-  e.preventDefault();
-  setBusy(true);
-  setMessage("");
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    let createdMembershipId = null;
 
-  try {
-    const plan = plans.find(p => p.id === renewalForm.plan_id);
-    if (!plan) throw new Error("Please select a plan.");
+    try {
+      const plan = plans.find(p => p.id === renewalForm.plan_id);
+      if (!plan) throw new Error("Please select a plan.");
 
-    const paid = Number(renewalForm.amount || 0);
-    const total = Number(plan.price);
-
-    if (paid < 0 || paid > total) {
-      throw new Error("Enter a valid payment amount.");
-    }
-
-    const previous = memberships
-      .filter(m => m.member_id === renewingMember.id)
-      .sort((a, b) =>
-        String(b.end_date).localeCompare(String(a.end_date))
-      )[0];
-
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-
-    if (previous && previous.end_date) {
-      const previousEnd = new Date(previous.end_date + "T00:00:00");
-      if (previousEnd >= start) {
-        start.setTime(previousEnd.getTime());
-        start.setDate(start.getDate() + 1);
+      const paid = Number(renewalForm.amount || 0);
+      const total = Number(plan.price);
+      if (!Number.isFinite(paid) || paid < 0 || paid > total) {
+        throw new Error("Enter a valid payment amount.");
       }
-    }
 
-    const end = new Date(start);
-    end.setDate(end.getDate() + Number(plan.duration_days || 30));
+      const previous = latestMembershipForMember(memberships, renewingMember.id);
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
 
-    const { data: membership, error } = await supabase
-      .from("memberships")
-      .insert({
-        gym_id: gym.id,
-        member_id: renewingMember.id,
-        plan_id: plan.id,
-        start_date: start.toISOString().slice(0, 10),
-        end_date: end.toISOString().slice(0, 10),
-        total_fee: total,
-        amount_paid: paid,
-        status: "active"
-      })
-      .select()
-      .single();
+      if (previous?.end_date) {
+        const previousEnd = new Date(previous.end_date + "T00:00:00");
+        if (previousEnd >= start) {
+          start.setTime(previousEnd.getTime());
+          start.setDate(start.getDate() + 1);
+        }
+      }
 
-    if (error) throw error;
+      const end = new Date(start);
+      end.setDate(end.getDate() + Math.max(1, Number(plan.duration_days || 30)) - 1);
 
-    if (paid > 0) {
-      const { error: paymentError } = await supabase
-        .from("payments")
+      const { data: membership, error } = await supabase
+        .from("memberships")
         .insert({
           gym_id: gym.id,
           member_id: renewingMember.id,
-          membership_id: membership.id,
-          amount: paid,
-          payment_method: renewalForm.payment_method,
-          payment_date: new Date().toISOString(),
-          notes: "Membership renewal"
-        });
+          plan_id: plan.id,
+          start_date: localDateString(start),
+          end_date: localDateString(end),
+          total_fee: total,
+          amount_paid: paid,
+          balance: Math.max(0, total - paid),
+          status: "active"
+        })
+        .select("id")
+        .single();
 
-      if (paymentError) throw paymentError;
+      if (error) throw error;
+      createdMembershipId = membership.id;
+
+      if (paid > 0) {
+        const { error: paymentError } = await supabase
+          .from("payments")
+          .insert({
+            gym_id: gym.id,
+            member_id: renewingMember.id,
+            membership_id: membership.id,
+            amount: paid,
+            payment_method: renewalForm.payment_method,
+            payment_date: new Date().toISOString(),
+            notes: "Membership renewal"
+          });
+
+        if (paymentError) throw paymentError;
+      }
+
+      setRenewingMember(null);
+      setRenewalForm({ plan_id: "", amount: "", payment_method: "cash" });
+      await loadData();
+      setMessage("Membership renewed successfully!");
+    } catch (error) {
+      if (createdMembershipId) {
+        const { error: cleanupError } = await supabase
+          .from("memberships")
+          .delete()
+          .eq("id", createdMembershipId)
+          .eq("gym_id", gym.id);
+
+        if (cleanupError) {
+          setMessage(error.message + " Also, automatic cleanup failed: " + cleanupError.message + ". Please check this membership before retrying.");
+        } else {
+          setMessage(error.message + " The incomplete renewal record was removed.");
+        }
+      } else {
+        setMessage(error.message);
+      }
+    } finally {
+      setBusy(false);
     }
-
-    setRenewingMember(null);
-    setRenewalForm({
-      plan_id: "",
-      amount: "",
-      payment_method: "cash"
-    });
-
-    await loadData();
-    setMessage("Membership renewed successfully!");
-  } catch (error) {
-    setMessage(error.message);
   }
 
-  setBusy(false);
-  }
   async function addMember(e) {
-  e.preventDefault();
-  setBusy(true);
-  setMessage("");
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    let createdMemberId = null;
+    let createdMembershipId = null;
 
-  try {
-    const plan = plans.find(p => p.id === form.plan_id);
-    if (!plan) throw new Error("Please choose a membership plan.");
+    try {
+      const plan = plans.find(p => p.id === form.plan_id);
+      if (!plan) throw new Error("Please choose a membership plan.");
+      if (!form.full_name.trim() || !form.phone.trim()) {
+        throw new Error("Enter member name and phone number.");
+      }
+      const phone = form.phone.replace(/\D/g, "");
+      if (!/^\d{10}$/.test(phone)) {
+        throw new Error("Enter a valid 10-digit mobile number.");
+      }
 
-    if (!form.full_name.trim() || !form.phone.trim()) {
-      throw new Error("Enter member name and phone number.");
-    }
+      const start = new Date();
+      const end = new Date(start);
+      end.setDate(end.getDate() + Math.max(1, Number(plan.duration_days || 30)) - 1);
 
-    const start = new Date();
-    const end = new Date(start);
-    end.setDate(end.getDate() + Number(plan.duration_days || 30));
+      const paid = Number(form.amount || 0);
+      const total = Number(plan.price);
+      if (!Number.isFinite(paid) || paid < 0 || paid > total) {
+        throw new Error("Enter a valid payment amount.");
+      }
 
-    const paid = Number(form.amount || 0);
-    const total = Number(plan.price);
+      const { data: member, error: memberError } = await supabase
+        .from("members")
+        .insert({
+          gym_id: gym.id,
+          membership_code: "FH-" + Date.now(),
+          full_name: form.full_name.trim(),
+          phone,
+          status: "active"
+        })
+        .select("id")
+        .single();
 
-    if (paid < 0 || paid > total) {
-      throw new Error("Enter a valid payment amount.");
-    }
+      if (memberError) throw memberError;
+      createdMemberId = member.id;
 
-    const { data: member, error: memberError } = await supabase
-      .from("members")
-      .insert({
-        gym_id: gym.id,
-        membership_code: "FH-" + Date.now(),
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim(),
-        status: "active"
-      })
-      .select()
-      .single();
-
-    if (memberError) throw memberError;
-
-    const { data: membership, error: membershipError } = await supabase
-      .from("memberships")
-      .insert({
-        gym_id: gym.id,
-        member_id: member.id,
-        plan_id: plan.id,
-        start_date: start.toISOString().slice(0, 10),
-        end_date: end.toISOString().slice(0, 10),
-        total_fee: total,
-        amount_paid: paid,
-        status: "active"
-      })
-      .select()
-      .single();
-
-    if (membershipError) throw membershipError;
-
-    if (paid > 0) {
-      const { error: paymentError } = await supabase
-        .from("payments")
+      const { data: membership, error: membershipError } = await supabase
+        .from("memberships")
         .insert({
           gym_id: gym.id,
           member_id: member.id,
-          membership_id: membership.id,
-          amount: paid,
-          payment_method: "cash",
-          payment_date: start.toISOString(),
-          notes: "Initial payment"
-        });
+          plan_id: plan.id,
+          start_date: localDateString(start),
+          end_date: localDateString(end),
+          total_fee: total,
+          amount_paid: paid,
+          balance: Math.max(0, total - paid),
+          status: "active"
+        })
+        .select("id")
+        .single();
 
-      if (paymentError) throw paymentError;
+      if (membershipError) throw membershipError;
+      createdMembershipId = membership.id;
+
+      if (paid > 0) {
+        const { error: paymentError } = await supabase
+          .from("payments")
+          .insert({
+            gym_id: gym.id,
+            member_id: member.id,
+            membership_id: membership.id,
+            amount: paid,
+            payment_method: "cash",
+            payment_date: new Date().toISOString(),
+            notes: "Initial payment"
+          });
+
+        if (paymentError) throw paymentError;
+      }
+
+      setShowAdd(false);
+      setForm({ full_name: "", phone: "", plan_id: "", amount: "" });
+      await loadData();
+      setMessage("Member added successfully!");
+    } catch (error) {
+      const cleanupErrors = [];
+      if (createdMembershipId) {
+        const { error: cleanupError } = await supabase
+          .from("memberships")
+          .delete()
+          .eq("id", createdMembershipId)
+          .eq("gym_id", gym.id);
+        if (cleanupError) cleanupErrors.push(cleanupError.message);
+      }
+      if (createdMemberId) {
+        const { error: cleanupError } = await supabase
+          .from("members")
+          .delete()
+          .eq("id", createdMemberId)
+          .eq("gym_id", gym.id);
+        if (cleanupError) cleanupErrors.push(cleanupError.message);
+      }
+      setMessage(cleanupErrors.length
+        ? error.message + " Automatic cleanup was incomplete: " + cleanupErrors.join("; ") + ". Please check this member before retrying."
+        : createdMemberId
+          ? error.message + " The incomplete member setup was removed."
+          : error.message
+      );
+    } finally {
+      setBusy(false);
     }
-
-    setShowAdd(false);
-    setForm({
-      full_name: "",
-      phone: "",
-      plan_id: "",
-      amount: ""
-    });
-
-    await loadData();
-    setMessage("Member added successfully!");
-  } catch (error) {
-    setMessage(error.message);
   }
 
-  setBusy(false);
-  }
   async function addPayment(e) {
     e.preventDefault();
     setBusy(true);
     setMessage("");
+    let membershipUpdated = false;
+    let membershipId = null;
+    let previousPaid = 0;
+    let nextPaid = 0;
 
     try {
-      const member = members.find(
-        m => m.id === paymentForm.member_id
-      );
+      const member = members.find(m => m.id === paymentForm.member_id);
       if (!member) throw new Error("Select a member.");
 
-      const membership = memberships.find(
-        x => x.member_id === member.id
-      );
+      const membership = latestMembershipForMember(memberships, member.id);
       if (!membership) throw new Error("Membership not found.");
 
       const amount = Number(paymentForm.amount);
-      const balance = Number(
-        membership.balance ??
-        (membership.total_fee - membership.amount_paid)
-      );
+      const total = Number(membership.total_fee || 0);
+      previousPaid = Number(membership.amount_paid || 0);
+      const balance = Math.max(0, total - previousPaid);
 
-      if (amount <= 0 || amount > balance) {
+      if (!Number.isFinite(amount) || amount <= 0 || amount > balance) {
         throw new Error("Enter a valid amount within the remaining balance.");
       }
 
-      const previousPaid = Number(membership.amount_paid || 0);
+      membershipId = membership.id;
+      nextPaid = previousPaid + amount;
 
-      const { error: updateError } = await supabase
+      // Only update if the paid amount is still what this screen loaded.
+      // This prevents two simultaneous payments from overwriting each other.
+      const { data: updatedRows, error: updateError } = await supabase
         .from("memberships")
-        .update({ amount_paid: previousPaid + amount })
+        .update({ amount_paid: nextPaid, balance: Math.max(0, total - nextPaid) })
         .eq("id", membership.id)
-        .eq("gym_id", gym.id);
+        .eq("gym_id", gym.id)
+        .eq("amount_paid", previousPaid)
+        .select("id");
 
       if (updateError) throw updateError;
+      if (!updatedRows?.length) {
+        throw new Error("This membership balance has changed. Refresh the page and try the payment again.");
+      }
+      membershipUpdated = true;
 
       const { error: paymentError } = await supabase
         .from("payments")
@@ -461,146 +517,63 @@ setRegistrationToken(settingsData?.registration_token || "");
           notes: "Membership payment"
         });
 
-      if (paymentError) {
-        await supabase
-          .from("memberships")
-          .update({ amount_paid: previousPaid })
-          .eq("id", membership.id);
-        throw paymentError;
-      }
+      if (paymentError) throw paymentError;
 
+      membershipUpdated = false;
       setShowPayment(false);
-      setPaymentForm({
-        member_id: "",
-        amount: "",
-        payment_method: "cash"
-      });
-
+      setPaymentForm({ member_id: "", amount: "", payment_method: "cash" });
       await loadData();
       setMessage("Payment recorded successfully!");
     } catch (error) {
-      setMessage(error.message);
-    }
+      if (membershipUpdated && membershipId) {
+        const { error: rollbackError } = await supabase
+          .from("memberships")
+          .update({ amount_paid: previousPaid, balance: Math.max(0, total - previousPaid) })
+          .eq("id", membershipId)
+          .eq("gym_id", gym.id)
+          .eq("amount_paid", nextPaid);
 
-    setBusy(false);
-  }
-  async function markAttendance(e) {
-  e.preventDefault();
-  setBusy(true);
-  setMessage("");
-
-  try {
-    const member = members.find(m => m.id === manualMember);
-    if (!member) throw new Error("Please select a member.");
-
-    const today = new Date().toISOString().slice(0, 10);
-
-    const membership = memberships.find(
-      m => m.member_id === member.id &&
-      m.start_date <= today &&
-      m.end_date >= today &&
-      Number(m.balance) >= 0
-    );
-
-    if (!membership) {
-      throw new Error("No valid active membership found.");
-    }
-
-    const { data: existing, error: checkError } = await supabase
-      .from("attendance")
-      .select("id, check_out_at")
-      .eq("member_id", member.id)
-      .eq("attendance_date", today)
-      .maybeSingle();
-
-    if (checkError) throw checkError;
-
-    if (attendanceMode === "checkin") {
-      if (existing) throw new Error("Member already checked in today.");
-
-      const { error } = await supabase.from("attendance").insert({
-        gym_id: gym.id,
-        member_id: member.id,
-        attendance_date: today,
-        check_in_at: new Date().toISOString()
-      });
-
-      if (error) throw error;
-      setMessage("Member checked in successfully!");
-    } else {
-      if (!existing || existing.check_out_at) {
-        throw new Error("No open check-in found for this member.");
+        if (rollbackError) {
+          setMessage(error.message + " The balance rollback also failed: " + rollbackError.message + ". Please refresh and verify this membership before retrying.");
+        } else {
+          setMessage(error.message + " The membership balance was restored.");
+        }
+      } else {
+        setMessage(error.message);
       }
-
-      const { error } = await supabase
-        .from("attendance")
-        .update({ check_out_at: new Date().toISOString() })
-        .eq("id", existing.id);
-
-      if (error) throw error;
-      setMessage("Member checked out successfully!");
+    } finally {
+      setBusy(false);
     }
-
-    setManualMember("");
-    await loadData();
-  } catch (error) {
-    setMessage(error.message);
   }
 
-  setBusy(false);
-  } async function saveAttendancePin(e) {
-  e.preventDefault();
 
-  if (!/^\d{4}$/.test(attendancePin)) {
-    setMessage("Enter exactly 4 digits.");
-    return;
-  }
-
-  setPinSaving(true);
-  setMessage("");
-
-  try {
-    const { error } = await supabase.rpc(
-      "set_attendance_pin",
-      { p_pin: attendancePin }
+  async function confirmPendingRegistration(registration, paymentMethod) {
+    const confirmed = window.confirm(
+      "Have you personally verified the " + paymentMethod.toUpperCase() +
+      " payment in the gym's cash counter or bank/UPI app?"
     );
+    if (!confirmed) return;
 
-    if (error) throw error;
-
-    setAttendancePin("");
-    setShowSettings(false);
-    setMessage("Attendance PIN saved successfully!");
-  } catch (error) {
-    setMessage(error.message);
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.rpc(
+        "confirm_member_registration_payment",
+        {
+          p_registration_id: registration.id,
+          p_payment_method: paymentMethod
+        }
+      );
+      if (error) throw error;
+      await loadData();
+      setMessage("Payment confirmed. Member and active membership created successfully.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  setPinSaving(false);
-  }
-  async function submitMemberAttendance(e) {
-  e.preventDefault();
-  setMemberAttendanceBusy(true);
-  setMemberAttendanceMessage("");
-
-  try {
-    const { error } = await supabase.rpc("member_mark_attendance", {
-      p_gym_id: gym.id,
-      p_phone: memberPhone.trim(),
-      p_pin: memberPin,
-      p_action: memberAction
-    });
-
-    if (error) throw error;
-
-    setMemberAttendanceMessage("Attendance marked successfully!");
-    setMemberPhone("");
-    setMemberPin("");
-    await loadData();
-  } catch (error) {
-    setMemberAttendanceMessage(error.message);
-  } finally {
-    setMemberAttendanceBusy(false);
-  }
-  }
   if (!supabaseReady) {
     return <div className="setup">
       <h1>FITNESS HUB</h1>
@@ -671,11 +644,7 @@ const monthNames = [
 ];
   
   const expiryRows = members.map(member => {
-  const records = memberships
-    .filter(m => m.member_id === member.id)
-    .sort((a, b) => String(b.end_date).localeCompare(String(a.end_date)));
-
-  const membership = records[0];
+  const membership = latestMembershipForMember(memberships, member.id);
   if (!membership || !membership.end_date) return null;
 
   const today = new Date();
@@ -718,6 +687,7 @@ function whatsappReminderLink(member, membership, daysLeft) {
   const nav = [
   "Overview",
   "Members",
+  "Pending Registrations",
   "Expiry",
   "Plans",
   "Payments",
@@ -886,9 +856,30 @@ onRenew={m => {
 }}
 />
       </section>}
+      {tab === "Pending Registrations" && <section className="panel">
+        <div className="panel-head">
+          <h2>Pending payment applications</h2>
+          <strong>{pendingRegistrations.length} pending</strong>
+        </div>
+        <p className="muted">Verify cash physically or confirm the UPI credit in the owner's bank/UPI app before approving. A screenshot alone is not proof of payment.</p>
+        {pendingRegistrations.length ? pendingRegistrations.map(registration => (
+          <div className="item" key={registration.id} style={{ alignItems: "center", flexWrap: "wrap" }}>
+            <div>
+              <b>{registration.full_name}</b>
+              <div className="muted">{registration.phone}</div>
+              <div className="muted">{registration.plan_name} · {money(registration.plan_price)}</div>
+              <div className="muted">Method: {String(registration.payment_method || "").toUpperCase()} · Submitted {new Date(registration.created_at).toLocaleString("en-IN")}</div>
+            </div>
+            <button disabled={busy} onClick={() => confirmPendingRegistration(registration, registration.payment_method)}>
+              {busy ? "Please wait..." : "Confirm " + String(registration.payment_method || "").toUpperCase() + " Payment"}
+            </button>
+          </div>
+        )) : <p className="muted">No pending registrations.</p>}
+      </section>}
+
       {tab === "Expiry" && <>
         <section className="panel">
-          <h2>Memberships expiring in the next 3 days</h2>
+          <h2>Expiring today or in the next 3 days</h2>
 
           {expiringRows.length ? expiringRows.map(({ member, membership, daysLeft }) => {
             const link = whatsappReminderLink(member, membership, daysLeft);
@@ -898,7 +889,7 @@ onRenew={m => {
                 <b>{member.full_name}</b>
                 <p className="muted">
                   {member.phone} · Expires {membership.end_date}
-                  · {daysLeft} day(s) remaining
+                  · {daysLeft === 0 ? "Expires today" : daysLeft === 1 ? "1 day remaining" : daysLeft + " days remaining"}
                 </p>
               </div>
 
@@ -973,7 +964,10 @@ onRenew={m => {
         onChange={e => setPaymentForm({...paymentForm, member_id: e.target.value})}
         required>
         <option value="">Choose member</option>
-        {members.filter(m => memberships.some(x => x.member_id === m.id && Number(x.balance) > 0)).map(m =>
+        {members.filter(m => {
+          const latest = latestMembershipForMember(memberships, m.id);
+          return latest && Number(latest.balance ?? (Number(latest.total_fee || 0) - Number(latest.amount_paid || 0))) > 0;
+        }).map(m =>
           <option key={m.id} value={m.id}>{m.full_name} - {m.phone}</option>
         )}
       </select>
@@ -997,89 +991,36 @@ onRenew={m => {
     <button disabled={busy}>Save payment</button>
   </form>
 </div>}
-      {tab === "Attendance" && <section className="panel">
-  <h2>Member Attendance</h2>
-<form onSubmit={submitMemberAttendance}>
-  <h3>Member Self Check-in / Check-out</h3>
-
-  <label>Registered phone number
-    <input
-      type="tel"
-      value={memberPhone}
-      onChange={e => setMemberPhone(e.target.value)}
-      required
-    />
-  </label>
-
-  <label>Attendance PIN
-    <input
-      type="password"
-      inputMode="numeric"
-      maxLength={4}
-      value={memberPin}
-      onChange={e => setMemberPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-      required
-    />
-  </label>
-
-  <label>Action
-    <select
-      value={memberAction}
-      onChange={e => setMemberAction(e.target.value)}
-    >
-      <option value="checkin">Check In</option>
-      <option value="checkout">Check Out</option>
-    </select>
-  </label>
-
-  <button disabled={memberAttendanceBusy}>
-    {memberAttendanceBusy ? "Please wait..." : "Submit Attendance"}
-  </button>
-
-  {memberAttendanceMessage && (
-    <p>{memberAttendanceMessage}</p>
-  )}
-</form>
-  <form onSubmit={markAttendance}>
-    <label>Choose member
-      <select
-        value={manualMember}
-        onChange={e => setManualMember(e.target.value)}
-        required
-      >
-        <option value="">Select member</option>
-        {members.map(m => (
-          <option key={m.id} value={m.id}>
-            {m.full_name} - {m.phone}
-          </option>
-        ))}
-      </select>
-    </label>
-
-    <label>Attendance action
-      <select
-        value={attendanceMode}
-        onChange={e => setAttendanceMode(e.target.value)}
-      >
-        <option value="checkin">Check In</option>
-        <option value="checkout">Check Out</option>
-      </select>
-    </label>
-
-    <button disabled={busy}>Mark Attendance</button>
-  </form>
-
-  <h2>Recent attendance</h2>
-  {attendance.map(a => (
-    <div className="item" key={a.id}>
-      <b>{members.find(m => m.id === a.member_id)?.full_name || "Member"}</b>
-      <span>
-        {new Date(a.check_in_at).toLocaleString("en-IN")}
-        {a.check_out_at ? " · Checked out" : " · Currently inside"}
-      </span>
+      {tab === "Attendance" && (() => {
+  const today = localDateString();
+  const todayRows = attendance
+    .filter(a => a.attendance_date === today)
+    .sort((a, b) => String(b.check_in_at || "").localeCompare(String(a.check_in_at || "")));
+  return <section className="panel">
+    <h2>Today's Attendance</h2>
+    <div className="item">
+      <b>Members present today</b>
+      <strong>{todayRows.length}</strong>
     </div>
-  ))}
-</section>}
+    {todayRows.length ? todayRows.map(a => {
+      const member = members.find(m => m.id === a.member_id);
+      return <div className="item" key={a.id}>
+        <div>
+          <b>{member?.full_name || "Member"}</b>
+          <p className="muted">{member?.phone || ""}</p>
+        </div>
+        <span>{a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "Present"}</span>
+      </div>;
+    }) : <p className="muted">No attendance marked today yet.</p>}
+    <h2 style={{ marginTop: 28 }}>Recent attendance history</h2>
+    {attendance.slice(0, 30).map(a => (
+      <div className="item" key={a.id}>
+        <b>{members.find(m => m.id === a.member_id)?.full_name || "Member"}</b>
+        <span>{a.attendance_date || ""} · {a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "Present"}</span>
+      </div>
+    ))}
+  </section>;
+})()}
    {tab === "Progress Charts" && (() => {
   const months = Array.from({ length: 6 }, (_, i) => {
     const date = new Date();
@@ -1149,13 +1090,15 @@ onRenew={m => {
     );
   };
 
-  const active = memberships.filter(m =>
-    m.status === "active" &&
-    m.end_date >= new Date().toISOString().slice(0, 10)
-  ).length;
+  const today = localDateString();
+  const active = members.filter(member => {
+    const latest = latestMembershipForMember(memberships, member.id);
+    return latest && latest.status === "active" &&
+      latest.start_date <= today && latest.end_date >= today;
+  }).length;
 
   const expired = memberships.filter(m =>
-    m.end_date < new Date().toISOString().slice(0, 10)
+    m.end_date < localDateString()
   ).length;
 
   return (
@@ -1200,36 +1143,11 @@ onRenew={m => {
 })()} 
       {tab === "Gym Settings" && (
   <section className="panel">
-    <h2>Attendance Verification PIN</h2>
-    <p className="muted">
-      Set one shared 4-digit PIN for member attendance verification.
-    </p>
-
-    <form onSubmit={saveAttendancePin}>
-      <label>
-        New 4-digit PIN
-        <input
-          type="password"
-          inputMode="numeric"
-          maxLength={4}
-          value={attendancePin}
-          onChange={e =>
-            setAttendancePin(e.target.value.replace(/\D/g, "").slice(0, 4))
-          }
-          placeholder="Enter 4-digit PIN"
-          required
-        />
-      </label>
-
-      <button disabled={pinSaving}>
-        {pinSaving ? "Saving..." : "Save Attendance PIN"}
-      </button>
-    </form>
   <div className="item" style={{ marginTop: "24px" }}>
   <div>
-    <h2>Member Registration QR</h2>
+    <h2>Gym QR Code</h2>
     <p className="muted">
-      Show this QR code to new members for registration.
+      Use this single QR code for both new member registration and daily attendance.
     </p>
   </div>
 
@@ -1238,7 +1156,7 @@ onRenew={m => {
     disabled={!registrationToken}
     onClick={() => setShowRegistrationQR(true)}
   >
-    Show Registration QR
+    Show Gym QR
   </button>
 </div>
 
@@ -1246,7 +1164,7 @@ onRenew={m => {
   <div className="modal-backdrop">
     <div className="modal">
       <div className="panel-head">
-        <h2>Registration QR Code</h2>
+        <h2>Gym QR Code</h2>
         <button
           type="button"
           className="secondary"
@@ -1257,14 +1175,14 @@ onRenew={m => {
       </div>
 
       <p className="muted">
-        Members can scan this QR code to open the registration page.
+        Members scan this one QR code and enter their mobile number. Existing members are marked present; new visitors are sent to registration.
       </p>
 
       <img
         src={`https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
-          `${window.location.origin}/?register=${registrationToken}`
+          `${window.location.origin}/?gym=${registrationToken}`
         )}`}
-        alt="Gym Registration QR Code"
+        alt="Gym Gym QR Code"
         style={{
           display: "block",
           width: "100%",
@@ -1278,7 +1196,7 @@ onRenew={m => {
 
       <a
         href={`https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
-          `${window.location.origin}/?register=${registrationToken}`
+          `${window.location.origin}/?gym=${registrationToken}`
         )}`}
         download="fitness-hub-registration-qr.png"
         className="button"
@@ -1447,7 +1365,7 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
       </thead>
       <tbody>
         {rows.map(m => {
-          const membership = memberships.find(x => x.member_id === m.id);
+          const membership = latestMembershipForMember(memberships, m.id);
           const plan = plans.find(p => p.id === membership?.plan_id);
           const total = Number(membership?.total_fee || 0);
           const paid = Number(membership?.amount_paid || 0);
@@ -1490,10 +1408,13 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
   </div> : <p className="muted">No members to display.</p>;
 }
   export default function App() {
-  const registrationToken =
-    new URLSearchParams(window.location.search).get("register");
+  const params = new URLSearchParams(window.location.search);
+  const registrationToken = params.get("register");
+  const attendanceToken = params.get("attendance");
+  const gymToken = params.get("gym");
 
-  return registrationToken
-    ? <Registration />
-    : <DashboardApp />;
+  if (registrationToken) return <Registration />;
+  if (attendanceToken) return <MemberAttendance />;
+  if (gymToken) return <MemberAttendance />;
+  return <DashboardApp />;
   }

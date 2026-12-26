@@ -1,11 +1,10 @@
-
 import React, { useState } from "react";
 import { supabase, supabaseReady } from "./supabase";
 
 export default function MemberAttendance() {
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("gym") || params.get("attendance");
   const [phone, setPhone] = useState("");
-  const [pin, setPin] = useState("");
-  const [action, setAction] = useState("checkin");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -13,210 +12,85 @@ export default function MemberAttendance() {
     e.preventDefault();
     setMessage("");
 
-    const gymId = new URLSearchParams(window.location.search).get("gym");
-
     if (!supabaseReady) {
-      setMessage("Attendance service is unavailable.");
+      setMessage("Attendance service is unavailable. Please contact reception.");
       return;
     }
-
-    if (!gymId) {
-      setMessage("Gym link is incomplete. Please contact reception.");
+    if (!token) {
+      setMessage("This gym QR link is incomplete. Please scan the gym QR again.");
       return;
     }
-
-    if (!/^[0-9]{10}$/.test(phone.trim())) {
+    if (!/^[0-9]{10}$/.test(phone)) {
       setMessage("Enter your 10-digit registered mobile number.");
       return;
     }
 
-    if (!/^[0-9]{4}$/.test(pin)) {
-      setMessage("Enter the 4-digit gym PIN.");
-      return;
-    }
-
     setBusy(true);
-
     try {
-      const { data, error } = await supabase.rpc(
-        "member_mark_attendance",
-        {
-          p_gym_id: gymId,
-          p_phone: phone.trim(),
-          p_pin: pin,
-          p_action: action
-        }
-      );
-
+      const { data, error } = await supabase.rpc("member_mark_present", {
+        p_registration_token: token,
+        p_phone: phone
+      });
       if (error) throw error;
-      setMessage(data || "Attendance updated successfully.");
-      setPin("");
+      setMessage(typeof data === "string" ? data : "You are marked present. Have a great workout!");
+      setPhone("");
     } catch (error) {
-      setMessage(error.message || "Unable to update attendance.");
+      if (error.message?.includes("No member found")) {
+        window.location.href = `/?register=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`;
+        return;
+      }
+      setMessage(error.message || "Unable to mark attendance. Please contact reception.");
+    } finally {
+      setBusy(false);
     }
-
-    setBusy(false);
   }
 
   return (
-    <main style={{
-      minHeight: "100vh",
-      background: "#101010",
-      color: "#f5f0e7",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "22px",
-      fontFamily: "Arial, sans-serif"
-    }}>
-      <section style={{
-        width: "100%",
-        maxWidth: "420px",
-        background: "#1b1b1b",
-        border: "1px solid #806b42",
-        borderRadius: "18px",
-        padding: "28px 22px",
-        boxSizing: "border-box"
-      }}>
-        <div style={{ textAlign: "center", marginBottom: "26px" }}>
-          <div style={{
-            color: "#d8bb80",
-            fontSize: "27px",
-            fontWeight: "bold",
-            letterSpacing: "1px"
-          }}>
-            FITNESS HUB
-          </div>
-          <div style={{
-            color: "#b9aa8c",
-            fontSize: "12px",
-            letterSpacing: "3px",
-            marginTop: "7px"
-          }}>
-            GYM & CARDIO
-          </div>
-          <h2 style={{ marginTop: "25px", marginBottom: "6px" }}>
-            Member Attendance
-          </h2>
-          <p style={{ color: "#aaa", fontSize: "14px" }}>
-            Check in or check out at reception
-          </p>
-        </div>
-
-        <form onSubmit={submitAttendance}>
-          <label style={{ display: "block", marginBottom: "8px" }}>
-            Registered mobile number
+    <main style={styles.page}>
+      <section style={styles.card}>
+        <div style={styles.brand}>FITNESS HUB</div>
+        <div style={styles.subBrand}>GYM & CARDIO</div>
+        <h1 style={styles.heading}>Welcome to FITNESS HUB</h1>
+        <p style={styles.note}>Enter your mobile number. If you are already registered, your attendance will be marked. New visitors will be taken to registration.</p>
+        <form onSubmit={submitAttendance} style={styles.form}>
+          <label style={styles.label}>
+            Mobile number
+            <input
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              maxLength={10}
+              value={phone}
+              onChange={e => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              placeholder="Enter your 10-digit mobile number"
+              required
+              style={styles.input}
+            />
           </label>
-          <input
-            type="tel"
-            inputMode="numeric"
-            maxLength="10"
-            value={phone}
-            onChange={e => setPhone(e.target.value.replace(/\D/g, ""))}
-            placeholder="Enter 10-digit mobile number"
-            style={inputStyle}
-          />
-
-          <label style={{ display: "block", margin: "18px 0 8px" }}>
-            Common gym PIN
-          </label>
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength="4"
-            value={pin}
-            onChange={e => setPin(e.target.value.replace(/\D/g, ""))}
-            placeholder="Enter 4-digit PIN"
-            style={inputStyle}
-          />
-
-          <div style={{
-            display: "flex",
-            gap: "10px",
-            marginTop: "22px"
-          }}>
-            <button
-              type="button"
-              onClick={() => setAction("checkin")}
-              style={action === "checkin" ? activeButton : normalButton}
-            >
-              Check In
-            </button>
-            <button
-              type="button"
-              onClick={() => setAction("checkout")}
-              style={action === "checkout" ? activeButton : normalButton}
-            >
-              Check Out
-            </button>
-          </div>
-
-          <button
-            type="submit"
-            disabled={busy}
-            style={{
-              ...activeButton,
-              width: "100%",
-              marginTop: "18px",
-              padding: "15px",
-              opacity: busy ? 0.6 : 1
-            }}
-          >
-            {busy ? "Please wait..." : "Submit Attendance"}
+          <button type="submit" disabled={busy} style={styles.button}>
+            {busy ? "Please wait..." : "MARK ME PRESENT"}
           </button>
         </form>
-
-        {message && (
-          <p style={{
-            marginTop: "20px",
-            textAlign: "center",
-            color: "#d8bb80",
-            lineHeight: 1.5
-          }}>
-            {message}
-          </p>
-        )}
-
-        <p style={{
-          textAlign: "center",
-          color: "#777",
-          fontSize: "12px",
-          marginTop: "25px"
-        }}>
-          FITNESS HUB GYM & CARDIO
-        </p>
+        {message && <p role="status" style={styles.message}>{message}</p>}
+        <button type="button" onClick={() => { window.location.href = `/?gym=${encodeURIComponent(token || "")}`; }} style={styles.back}>
+          Back
+        </button>
       </section>
     </main>
   );
 }
 
-const inputStyle = {
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "14px",
-  background: "#292929",
-  color: "#fff",
-  border: "1px solid #555",
-  borderRadius: "9px",
-  fontSize: "16px",
-  outline: "none"
-};
-
-const activeButton = {
-  flex: 1,
-  background: "#b99a60",
-  color: "#17130c",
-  border: "1px solid #b99a60",
-  borderRadius: "9px",
-  padding: "13px 8px",
-  fontWeight: "bold",
-  fontSize: "14px",
-  cursor: "pointer"
-};
-
-const normalButton = {
-  ...activeButton,
-  background: "#292929",
-  color: "#eee",
-  border: "1px solid #555"
+const styles = {
+  page: { minHeight: "100vh", background: "#101113", color: "#f3efe7", display: "grid", placeItems: "center", padding: 20, fontFamily: "Arial, sans-serif" },
+  card: { width: "100%", maxWidth: 440, boxSizing: "border-box", background: "#1d1e20", border: "1px solid #80683e", borderRadius: 18, padding: 28 },
+  brand: { color: "#d8bb80", fontSize: 26, fontWeight: 800, letterSpacing: 2, textAlign: "center" },
+  subBrand: { color: "#aaa69d", fontSize: 11, letterSpacing: 4, textAlign: "center", marginTop: 7 },
+  heading: { textAlign: "center", marginTop: 28, marginBottom: 8, fontSize: 24 },
+  note: { color: "#aaa69d", textAlign: "center", lineHeight: 1.6, fontSize: 14 },
+  form: { display: "grid", gap: 18, marginTop: 24 },
+  label: { display: "grid", gap: 9, color: "#c9c3b7", fontSize: 14 },
+  input: { width: "100%", boxSizing: "border-box", padding: 15, borderRadius: 9, border: "1px solid #514b40", background: "#101113", color: "#fff", fontSize: 17 },
+  button: { background: "#c6a66b", color: "#171615", border: 0, borderRadius: 9, padding: 16, fontWeight: 800, fontSize: 15, cursor: "pointer" },
+  message: { marginTop: 20, padding: 13, borderRadius: 9, background: "#292820", color: "#e4c98f", textAlign: "center", lineHeight: 1.5 },
+  back: { display: "block", margin: "18px auto 0", color: "#c6a66b", background: "transparent", border: 0, padding: 10, cursor: "pointer" }
 };

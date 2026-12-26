@@ -10,17 +10,16 @@ const money = n =>
   }).format(Number(n || 0));
 
 export default function Registration() {
-  const token = new URLSearchParams(
-    window.location.search
-  ).get("register");
+  const registrationParams = new URLSearchParams(window.location.search);
+  const token = registrationParams.get("register");
+  const initialPhone = (registrationParams.get("phone") || "").replace(/\D/g, "").slice(0, 10);
 
   const [gymName, setGymName] = useState("FITNESS HUB");
   const [plans, setPlans] = useState([]);
   const [form, setForm] = useState({
     full_name: "",
-    phone: "",
+    phone: initialPhone,
     plan_id: "",
-    amount_paid: "",
     payment_method: "cash"
   });
 
@@ -41,19 +40,20 @@ export default function Registration() {
         return;
       }
 
-      const { data, error } = await supabase.rpc(
-        "get_qr_registration_info",
-        { p_registration_token: token }
-      );
+      try {
+        const { data, error } = await supabase.rpc(
+          "get_qr_registration_info",
+          { p_registration_token: token }
+        );
 
-      if (error) {
-        setError("Unable to load registration details.");
-      } else {
-        setGymName(data.gym_name || "FITNESS HUB");
-        setPlans(data.plans || []);
+        if (error) throw error;
+        setGymName(data?.gym_name || "FITNESS HUB");
+        setPlans(Array.isArray(data?.plans) ? data.plans : []);
+      } catch (loadError) {
+        setError(loadError.message || "Unable to load registration details.");
+      } finally {
+        setLoading(false);
       }
-
-      setLoading(false);
     }
 
     loadPlans();
@@ -64,49 +64,47 @@ export default function Registration() {
     setSaving(true);
     setError("");
 
-    const amount = Number(form.amount_paid);
-
     if (!selectedPlan) {
       setError("Please select a membership plan.");
       setSaving(false);
       return;
     }
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setError("Enter the actual amount paid at reception.");
+    if (!/^[0-9]{10}$/.test(form.phone)) {
+      setError("Enter a valid 10-digit mobile number.");
       setSaving(false);
       return;
     }
 
-    if (amount > Number(selectedPlan.price)) {
-      setError("Amount cannot exceed the membership plan price.");
+    if (!token) {
+      setError("Invalid registration link.");
       setSaving(false);
       return;
     }
 
-    const { data, error } = await supabase.rpc(
-      "register_member_from_qr",
-      {
-        p_registration_token: token,
-        p_full_name: form.full_name.trim(),
-        p_phone: form.phone,
-        p_plan_id: form.plan_id,
-        p_amount_paid: amount,
-        p_payment_method: form.payment_method
-      }
-    );
-
-    if (error) {
-      setError(
-        error.message.includes("members_gym_id_mobile_key")
-          ? "This mobile number is already registered."
-          : error.message
+    try {
+      const { data, error } = await supabase.rpc(
+        "submit_member_registration",
+        {
+          p_registration_token: token,
+          p_full_name: form.full_name.trim(),
+          p_phone: form.phone,
+          p_plan_id: form.plan_id,
+          p_payment_method: form.payment_method
+        }
       );
-    } else {
-      setSuccessData(data);
-    }
 
-    setSaving(false);
+      if (error) throw error;
+      setSuccessData(data);
+    } catch (err) {
+      setError(
+        err.message?.includes("members_gym_id_mobile_key")
+          ? "This mobile number is already registered."
+          : (err.message || "Registration failed. Please try again.")
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -123,25 +121,13 @@ export default function Registration() {
           <p>Loading membership plans...</p>
         ) : successData ? (
           <div style={styles.success}>
-            <h2>Registration Successful!</h2>
-
-            <p>Your membership has been registered successfully.</p>
-
-            <p>
-              Amount received: <strong>{money(successData.amount_paid)}</strong>
-            </p>
-
-            <p>
-              Remaining balance: <strong>{money(successData.balance)}</strong>
-            </p>
-
-            <p>
-              Payment status: <strong>
-                {successData.payment_status?.toUpperCase()}
-              </strong>
-            </p>
-
-            <p>Your payment has been added to Payment History.</p>
+            <h2>Application Submitted!</h2>
+            <p>Your registration request is received and awaiting payment confirmation.</p>
+            <p>Selected plan: <strong>{selectedPlan?.plan_name}</strong></p>
+            <p>Plan fee: <strong>{money(selectedPlan?.price)}</strong></p>
+            <p>Payment method: <strong>{form.payment_method.toUpperCase()}</strong></p>
+            <p><strong>Status: PENDING PAYMENT</strong></p>
+            <p>Your membership will become active only after gym staff verifies and confirms your payment.</p>
           </div>
         ) : (
           <form onSubmit={submit} style={styles.form}>
@@ -188,8 +174,7 @@ export default function Registration() {
                 onChange={e =>
                   setForm({
                     ...form,
-                    plan_id: e.target.value,
-                    amount_paid: ""
+                    plan_id: e.target.value
                   })
                 }
                 style={styles.input}
@@ -210,23 +195,6 @@ export default function Registration() {
             )}
 
             <label style={styles.label}>
-              Amount Paid at Reception (₹)
-              <input
-                required
-                type="number"
-                min="1"
-                max={selectedPlan ? selectedPlan.price : undefined}
-                step="0.01"
-                value={form.amount_paid}
-                onChange={e =>
-                  setForm({ ...form, amount_paid: e.target.value })
-                }
-                style={styles.input}
-                placeholder="Enter actual amount received"
-              />
-            </label>
-
-            <label style={styles.label}>
               Payment Method
               <select
                 required
@@ -238,16 +206,19 @@ export default function Registration() {
               >
                 <option value="cash">Cash</option>
                 <option value="upi">UPI</option>
-                <option value="card">Card</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="other">Other</option>
-              </select>
+               </select>
             </label>
 
             <p style={styles.note}>
-              Submit only after reception staff has confirmed your payment.
-              The amount entered will be recorded in your payment history.
+              Your application remains pending. Pay the selected plan fee and ask gym staff to verify it.
+              Your membership and payment record will be created only after staff confirms payment.
             </p>
+            {form.payment_method === "upi" && (
+              <p style={styles.note}>
+                Please obtain the gym's official UPI payment details from reception.
+                The UPI QR will appear here once the owner provides it.
+              </p>
+            )}
 
             <button
               type="submit"
