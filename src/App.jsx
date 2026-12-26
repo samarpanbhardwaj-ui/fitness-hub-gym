@@ -43,8 +43,8 @@ function downloadCsv(filename, rows) {
   const csv = [
     columns.map(escapeCell).join(","),
     ...rows.map(row => columns.map(key => escapeCell(row[key])).join(","))
-  ].join("\\r\\n");
-  const blob = new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  ].join("\r\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
