@@ -1620,6 +1620,6 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
 
   if (registrationToken) return <Registration />;
   if (attendanceToken) return <MemberAttendance />;
-  if (gymToken) return <QRLanding />;
+  if (gymToken) return <MemberAttendance />;
   return <DashboardApp />;
   }
