@@ -911,14 +911,20 @@ onRenew={m => {
           <h2>Expired memberships</h2>
 
           {expiredRows.length ? expiredRows.map(({ member, membership }) =>
-            <div className="item" key={membership.id}>
+            <div className="item" key={membership.id} style={{ alignItems: "center", flexWrap: "wrap" }}>
               <div>
                 <b>{member.full_name}</b>
                 <p className="muted">
                   {member.phone} · Expired {membership.end_date}
                 </p>
               </div>
-              <span className="status">Expired</span>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <span className="status">Expired</span>
+                <button type="button" onClick={() => {
+                  setRenewingMember(member);
+                  setRenewalForm({ plan_id: "", amount: "", payment_method: "cash" });
+                }}>Renew</button>
+              </div>
             </div>
           ) : <p className="muted">No expired memberships.</p>}
         </section>
@@ -1382,7 +1388,10 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
             <td>{money(balance)}</td>
             <td>
               <span className="status">
-                {membership?.status || m.status || "active"}
+                {!membership ? "No membership" :
+                  membership.end_date < localDateString() ? "Expired" :
+                  membership.start_date > localDateString() ? "Upcoming" :
+                  membership.status === "active" ? "Active" : "Inactive"}
               </span>
             </td>
           <td>
