@@ -53,7 +53,7 @@ BEGIN
   FROM public.gym_settings gs
   WHERE gs.registration_token = p_registration_token;
   IF v_gym_id IS NULL THEN RAISE EXCEPTION 'Invalid registration link'; END IF;
-  IF p_payment_method NOT IN ('cash','upi') THEN
+  IF p_payment_method IS NULL OR p_payment_method NOT IN ('cash','upi') THEN
     RAISE EXCEPTION 'Choose Cash or UPI';
   END IF;
   IF NOT EXISTS (
@@ -137,7 +137,7 @@ BEGIN
   IF v_reg.status <> 'pending' OR v_reg.payment_status <> 'pending' THEN
     RAISE EXCEPTION 'This registration has already been processed';
   END IF;
-  IF p_payment_method NOT IN ('cash','upi') OR p_payment_method <> v_reg.payment_method THEN
+  IF p_payment_method IS NULL OR p_payment_method NOT IN ('cash','upi') OR p_payment_method <> v_reg.payment_method THEN
     RAISE EXCEPTION 'Payment method does not match the application';
   END IF;
 
