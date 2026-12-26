@@ -68,17 +68,9 @@ const [renewalForm, setRenewalForm] = useState({
 });
  const [showScanner, setShowScanner] = useState(false);
 const [manualMember, setManualMember] = useState("");
-const [attendanceMode, setAttendanceMode] = useState("checkin");
   const [showSettings, setShowSettings] = useState(false);
-const [attendancePin, setAttendancePin] = useState("");
 const [registrationToken, setRegistrationToken] = useState("");
 const [showRegistrationQR, setShowRegistrationQR] = useState(false);
-const [pinSaving, setPinSaving] = useState(false);
-const [memberPhone, setMemberPhone] = useState("");
-const [memberPin, setMemberPin] = useState("");
-const [memberAction, setMemberAction] = useState("checkin");
-const [memberAttendanceMessage, setMemberAttendanceMessage] = useState("");
-const [memberAttendanceBusy, setMemberAttendanceBusy] = useState(false);
   const [showPlanForm, setShowPlanForm] = useState(false);
 const [editingPlan, setEditingPlan] = useState(null);
 const [planForm, setPlanForm] = useState({
@@ -554,72 +546,6 @@ setRegistrationToken(settingsData?.registration_token || "");
     }
   }
 
-  async function markAttendance(e) {
-    e.preventDefault();
-    setBusy(true);
-    setMessage("");
-
-    try {
-      const member = members.find(m => m.id === manualMember);
-      if (!member) throw new Error("Please select a member.");
-
-      const today = localDateString();
-      const membership = latestMembershipForMember(memberships, member.id);
-      const hasValidMembership = membership &&
-        membership.status === "active" &&
-        membership.start_date <= today &&
-        membership.end_date >= today &&
-        Number(membership.balance ?? (Number(membership.total_fee || 0) - Number(membership.amount_paid || 0))) >= 0;
-
-      if (!hasValidMembership) {
-        throw new Error("No valid active membership found.");
-      }
-
-      const { data: existing, error: checkError } = await supabase
-        .from("attendance")
-        .select("id, check_out_at")
-        .eq("gym_id", gym.id)
-        .eq("member_id", member.id)
-        .eq("attendance_date", today)
-        .maybeSingle();
-
-      if (checkError) throw checkError;
-
-      if (attendanceMode === "checkin") {
-        if (existing) throw new Error("Member already checked in today.");
-
-        const { error } = await supabase.from("attendance").insert({
-          gym_id: gym.id,
-          member_id: member.id,
-          attendance_date: today,
-          check_in_at: new Date().toISOString()
-        });
-
-        if (error) throw error;
-        setMessage("Member marked present successfully!");
-      } else {
-        if (!existing || existing.check_out_at) {
-          throw new Error("No open check-in found for this member.");
-        }
-
-        const { error } = await supabase
-          .from("attendance")
-          .update({ check_out_at: new Date().toISOString() })
-          .eq("id", existing.id)
-          .eq("gym_id", gym.id);
-
-        if (error) throw error;
-        setMessage("Member checked out successfully!");
-      }
-
-      setManualMember("");
-      await loadData();
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function confirmPendingRegistration(registration, paymentMethod) {
     const confirmed = window.confirm(
@@ -648,59 +574,6 @@ setRegistrationToken(settingsData?.registration_token || "");
     }
   }
 
-  async function saveAttendancePin(e) {
-  e.preventDefault();
-
-  if (!/^\d{4}$/.test(attendancePin)) {
-    setMessage("Enter exactly 4 digits.");
-    return;
-  }
-
-  setPinSaving(true);
-  setMessage("");
-
-  try {
-    const { error } = await supabase.rpc(
-      "set_attendance_pin",
-      { p_pin: attendancePin }
-    );
-
-    if (error) throw error;
-
-    setAttendancePin("");
-    setShowSettings(false);
-    setMessage("Attendance PIN saved successfully!");
-  } catch (error) {
-    setMessage(error.message);
-  }
-
-  setPinSaving(false);
-  }
-  async function submitMemberAttendance(e) {
-  e.preventDefault();
-  setMemberAttendanceBusy(true);
-  setMemberAttendanceMessage("");
-
-  try {
-    const { error } = await supabase.rpc("member_mark_attendance", {
-      p_gym_id: gym.id,
-      p_phone: memberPhone.trim(),
-      p_pin: memberPin,
-      p_action: memberAction
-    });
-
-    if (error) throw error;
-
-    setMemberAttendanceMessage("Attendance marked successfully!");
-    setMemberPhone("");
-    setMemberPin("");
-    await loadData();
-  } catch (error) {
-    setMemberAttendanceMessage(error.message);
-  } finally {
-    setMemberAttendanceBusy(false);
-  }
-  }
   if (!supabaseReady) {
     return <div className="setup">
       <h1>FITNESS HUB</h1>
@@ -1118,89 +991,36 @@ onRenew={m => {
     <button disabled={busy}>Save payment</button>
   </form>
 </div>}
-      {tab === "Attendance" && <section className="panel">
-  <h2>Today's Attendance</h2>
-<form onSubmit={submitMemberAttendance}>
-  <h3>Member Self Check-in / Check-out</h3>
-
-  <label>Registered phone number
-    <input
-      type="tel"
-      value={memberPhone}
-      onChange={e => setMemberPhone(e.target.value)}
-      required
-    />
-  </label>
-
-  <label>Attendance PIN
-    <input
-      type="password"
-      inputMode="numeric"
-      maxLength={4}
-      value={memberPin}
-      onChange={e => setMemberPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-      required
-    />
-  </label>
-
-  <label>Action
-    <select
-      value={memberAction}
-      onChange={e => setMemberAction(e.target.value)}
-    >
-      <option value="checkin">Check In</option>
-      <option value="checkout">Check Out</option>
-    </select>
-  </label>
-
-  <button disabled={memberAttendanceBusy}>
-    {memberAttendanceBusy ? "Please wait..." : "Submit Attendance"}
-  </button>
-
-  {memberAttendanceMessage && (
-    <p>{memberAttendanceMessage}</p>
-  )}
-</form>
-  <form onSubmit={markAttendance}>
-    <label>Choose member
-      <select
-        value={manualMember}
-        onChange={e => setManualMember(e.target.value)}
-        required
-      >
-        <option value="">Select member</option>
-        {members.map(m => (
-          <option key={m.id} value={m.id}>
-            {m.full_name} - {m.phone}
-          </option>
-        ))}
-      </select>
-    </label>
-
-    <label>Attendance action
-      <select
-        value={attendanceMode}
-        onChange={e => setAttendanceMode(e.target.value)}
-      >
-        <option value="checkin">Check In</option>
-        <option value="checkout">Check Out</option>
-      </select>
-    </label>
-
-    <button disabled={busy}>Mark Attendance</button>
-  </form>
-
-  <h2>Recent attendance</h2>
-  {attendance.map(a => (
-    <div className="item" key={a.id}>
-      <b>{members.find(m => m.id === a.member_id)?.full_name || "Member"}</b>
-      <span>
-        {new Date(a.check_in_at).toLocaleString("en-IN")}
-         · Present
-      </span>
+      {tab === "Attendance" && (() => {
+  const today = localDateString();
+  const todayRows = attendance
+    .filter(a => a.attendance_date === today)
+    .sort((a, b) => String(b.check_in_at || "").localeCompare(String(a.check_in_at || "")));
+  return <section className="panel">
+    <h2>Today's Attendance</h2>
+    <div className="item">
+      <b>Members present today</b>
+      <strong>{todayRows.length}</strong>
     </div>
-  ))}
-</section>}
+    {todayRows.length ? todayRows.map(a => {
+      const member = members.find(m => m.id === a.member_id);
+      return <div className="item" key={a.id}>
+        <div>
+          <b>{member?.full_name || "Member"}</b>
+          <p className="muted">{member?.phone || ""}</p>
+        </div>
+        <span>{a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "Present"}</span>
+      </div>;
+    }) : <p className="muted">No attendance marked today yet.</p>}
+    <h2 style={{ marginTop: 28 }}>Recent attendance history</h2>
+    {attendance.slice(0, 30).map(a => (
+      <div className="item" key={a.id}>
+        <b>{members.find(m => m.id === a.member_id)?.full_name || "Member"}</b>
+        <span>{a.attendance_date || ""} · {a.check_in_at ? new Date(a.check_in_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "Present"}</span>
+      </div>
+    ))}
+  </section>;
+})()}
    {tab === "Progress Charts" && (() => {
   const months = Array.from({ length: 6 }, (_, i) => {
     const date = new Date();
@@ -1323,36 +1143,11 @@ onRenew={m => {
 })()} 
       {tab === "Gym Settings" && (
   <section className="panel">
-    <h2>Attendance Verification PIN</h2>
-    <p className="muted">
-      Set one shared 4-digit PIN for member attendance verification.
-    </p>
-
-    <form onSubmit={saveAttendancePin}>
-      <label>
-        New 4-digit PIN
-        <input
-          type="password"
-          inputMode="numeric"
-          maxLength={4}
-          value={attendancePin}
-          onChange={e =>
-            setAttendancePin(e.target.value.replace(/\D/g, "").slice(0, 4))
-          }
-          placeholder="Enter 4-digit PIN"
-          required
-        />
-      </label>
-
-      <button disabled={pinSaving}>
-        {pinSaving ? "Saving..." : "Save Attendance PIN"}
-      </button>
-    </form>
   <div className="item" style={{ marginTop: "24px" }}>
   <div>
     <h2>Gym QR Code</h2>
     <p className="muted">
-      Show this QR code to new members for registration.
+      Use this single QR code for both new member registration and daily attendance.
     </p>
   </div>
 
@@ -1380,7 +1175,7 @@ onRenew={m => {
       </div>
 
       <p className="muted">
-        Members scan this single QR code to choose New Member Registration or Member Attendance.
+        Members scan this one QR code and enter their mobile number. Existing members are marked present; new visitors are sent to registration.
       </p>
 
       <img
