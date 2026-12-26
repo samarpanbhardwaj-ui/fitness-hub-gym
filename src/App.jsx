@@ -260,172 +260,205 @@ setRegistrationToken(settingsData?.registration_token || "");
   setBusy(false);
   }
   async function renewMembership(e) {
-  e.preventDefault();
-  setBusy(true);
-  setMessage("");
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    let createdMembershipId = null;
 
-  try {
-    const plan = plans.find(p => p.id === renewalForm.plan_id);
-    if (!plan) throw new Error("Please select a plan.");
+    try {
+      const plan = plans.find(p => p.id === renewalForm.plan_id);
+      if (!plan) throw new Error("Please select a plan.");
 
-    const paid = Number(renewalForm.amount || 0);
-    const total = Number(plan.price);
-
-    if (paid < 0 || paid > total) {
-      throw new Error("Enter a valid payment amount.");
-    }
-
-    const previous = latestMembershipForMember(memberships, renewingMember.id);
-
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-
-    if (previous && previous.end_date) {
-      const previousEnd = new Date(previous.end_date + "T00:00:00");
-      if (previousEnd >= start) {
-        start.setTime(previousEnd.getTime());
-        start.setDate(start.getDate() + 1);
+      const paid = Number(renewalForm.amount || 0);
+      const total = Number(plan.price);
+      if (!Number.isFinite(paid) || paid < 0 || paid > total) {
+        throw new Error("Enter a valid payment amount.");
       }
-    }
 
-    const end = new Date(start);
-    end.setDate(end.getDate() + Number(plan.duration_days || 30));
+      const previous = latestMembershipForMember(memberships, renewingMember.id);
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
 
-    const { data: membership, error } = await supabase
-      .from("memberships")
-      .insert({
-        gym_id: gym.id,
-        member_id: renewingMember.id,
-        plan_id: plan.id,
-        start_date: localDateString(start),
-        end_date: localDateString(end),
-        total_fee: total,
-        amount_paid: paid,
-        status: "active"
-      })
-      .select()
-      .single();
+      if (previous?.end_date) {
+        const previousEnd = new Date(previous.end_date + "T00:00:00");
+        if (previousEnd >= start) {
+          start.setTime(previousEnd.getTime());
+          start.setDate(start.getDate() + 1);
+        }
+      }
 
-    if (error) throw error;
+      const end = new Date(start);
+      end.setDate(end.getDate() + Number(plan.duration_days || 30));
 
-    if (paid > 0) {
-      const { error: paymentError } = await supabase
-        .from("payments")
+      const { data: membership, error } = await supabase
+        .from("memberships")
         .insert({
           gym_id: gym.id,
           member_id: renewingMember.id,
-          membership_id: membership.id,
-          amount: paid,
-          payment_method: renewalForm.payment_method,
-          payment_date: new Date().toISOString(),
-          notes: "Membership renewal"
-        });
+          plan_id: plan.id,
+          start_date: localDateString(start),
+          end_date: localDateString(end),
+          total_fee: total,
+          amount_paid: paid,
+          status: "active"
+        })
+        .select("id")
+        .single();
 
-      if (paymentError) throw paymentError;
+      if (error) throw error;
+      createdMembershipId = membership.id;
+
+      if (paid > 0) {
+        const { error: paymentError } = await supabase
+          .from("payments")
+          .insert({
+            gym_id: gym.id,
+            member_id: renewingMember.id,
+            membership_id: membership.id,
+            amount: paid,
+            payment_method: renewalForm.payment_method,
+            payment_date: new Date().toISOString(),
+            notes: "Membership renewal"
+          });
+
+        if (paymentError) throw paymentError;
+      }
+
+      setRenewingMember(null);
+      setRenewalForm({ plan_id: "", amount: "", payment_method: "cash" });
+      await loadData();
+      setMessage("Membership renewed successfully!");
+    } catch (error) {
+      if (createdMembershipId) {
+        const { error: cleanupError } = await supabase
+          .from("memberships")
+          .delete()
+          .eq("id", createdMembershipId)
+          .eq("gym_id", gym.id);
+
+        if (cleanupError) {
+          setMessage(error.message + " Also, automatic cleanup failed: " + cleanupError.message + ". Please check this membership before retrying.");
+        } else {
+          setMessage(error.message + " The incomplete renewal record was removed.");
+        }
+      } else {
+        setMessage(error.message);
+      }
+    } finally {
+      setBusy(false);
     }
-
-    setRenewingMember(null);
-    setRenewalForm({
-      plan_id: "",
-      amount: "",
-      payment_method: "cash"
-    });
-
-    await loadData();
-    setMessage("Membership renewed successfully!");
-  } catch (error) {
-    setMessage(error.message);
   }
 
-  setBusy(false);
-  }
   async function addMember(e) {
-  e.preventDefault();
-  setBusy(true);
-  setMessage("");
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    let createdMemberId = null;
+    let createdMembershipId = null;
 
-  try {
-    const plan = plans.find(p => p.id === form.plan_id);
-    if (!plan) throw new Error("Please choose a membership plan.");
+    try {
+      const plan = plans.find(p => p.id === form.plan_id);
+      if (!plan) throw new Error("Please choose a membership plan.");
+      if (!form.full_name.trim() || !form.phone.trim()) {
+        throw new Error("Enter member name and phone number.");
+      }
+      const phone = form.phone.replace(/\\D/g, "");
+      if (!/^\\d{10}$/.test(phone)) {
+        throw new Error("Enter a valid 10-digit mobile number.");
+      }
 
-    if (!form.full_name.trim() || !form.phone.trim()) {
-      throw new Error("Enter member name and phone number.");
-    }
+      const start = new Date();
+      const end = new Date(start);
+      end.setDate(end.getDate() + Number(plan.duration_days || 30));
 
-    const start = new Date();
-    const end = new Date(start);
-    end.setDate(end.getDate() + Number(plan.duration_days || 30));
+      const paid = Number(form.amount || 0);
+      const total = Number(plan.price);
+      if (!Number.isFinite(paid) || paid < 0 || paid > total) {
+        throw new Error("Enter a valid payment amount.");
+      }
 
-    const paid = Number(form.amount || 0);
-    const total = Number(plan.price);
+      const { data: member, error: memberError } = await supabase
+        .from("members")
+        .insert({
+          gym_id: gym.id,
+          membership_code: "FH-" + Date.now(),
+          full_name: form.full_name.trim(),
+          phone,
+          status: "active"
+        })
+        .select("id")
+        .single();
 
-    if (paid < 0 || paid > total) {
-      throw new Error("Enter a valid payment amount.");
-    }
+      if (memberError) throw memberError;
+      createdMemberId = member.id;
 
-    const { data: member, error: memberError } = await supabase
-      .from("members")
-      .insert({
-        gym_id: gym.id,
-        membership_code: "FH-" + Date.now(),
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim(),
-        status: "active"
-      })
-      .select()
-      .single();
-
-    if (memberError) throw memberError;
-
-    const { data: membership, error: membershipError } = await supabase
-      .from("memberships")
-      .insert({
-        gym_id: gym.id,
-        member_id: member.id,
-        plan_id: plan.id,
-        start_date: localDateString(start),
-        end_date: localDateString(end),
-        total_fee: total,
-        amount_paid: paid,
-        status: "active"
-      })
-      .select()
-      .single();
-
-    if (membershipError) throw membershipError;
-
-    if (paid > 0) {
-      const { error: paymentError } = await supabase
-        .from("payments")
+      const { data: membership, error: membershipError } = await supabase
+        .from("memberships")
         .insert({
           gym_id: gym.id,
           member_id: member.id,
-          membership_id: membership.id,
-          amount: paid,
-          payment_method: "cash",
-          payment_date: start.toISOString(),
-          notes: "Initial payment"
-        });
+          plan_id: plan.id,
+          start_date: localDateString(start),
+          end_date: localDateString(end),
+          total_fee: total,
+          amount_paid: paid,
+          status: "active"
+        })
+        .select("id")
+        .single();
 
-      if (paymentError) throw paymentError;
+      if (membershipError) throw membershipError;
+      createdMembershipId = membership.id;
+
+      if (paid > 0) {
+        const { error: paymentError } = await supabase
+          .from("payments")
+          .insert({
+            gym_id: gym.id,
+            member_id: member.id,
+            membership_id: membership.id,
+            amount: paid,
+            payment_method: "cash",
+            payment_date: new Date().toISOString(),
+            notes: "Initial payment"
+          });
+
+        if (paymentError) throw paymentError;
+      }
+
+      setShowAdd(false);
+      setForm({ full_name: "", phone: "", plan_id: "", amount: "" });
+      await loadData();
+      setMessage("Member added successfully!");
+    } catch (error) {
+      const cleanupErrors = [];
+      if (createdMembershipId) {
+        const { error: cleanupError } = await supabase
+          .from("memberships")
+          .delete()
+          .eq("id", createdMembershipId)
+          .eq("gym_id", gym.id);
+        if (cleanupError) cleanupErrors.push(cleanupError.message);
+      }
+      if (createdMemberId) {
+        const { error: cleanupError } = await supabase
+          .from("members")
+          .delete()
+          .eq("id", createdMemberId)
+          .eq("gym_id", gym.id);
+        if (cleanupError) cleanupErrors.push(cleanupError.message);
+      }
+      setMessage(cleanupErrors.length
+        ? error.message + " Automatic cleanup was incomplete: " + cleanupErrors.join("; ") + ". Please check this member before retrying."
+        : createdMemberId
+          ? error.message + " The incomplete member setup was removed."
+          : error.message
+      );
+    } finally {
+      setBusy(false);
     }
-
-    setShowAdd(false);
-    setForm({
-      full_name: "",
-      phone: "",
-      plan_id: "",
-      amount: ""
-    });
-
-    await loadData();
-    setMessage("Member added successfully!");
-  } catch (error) {
-    setMessage(error.message);
   }
 
-  setBusy(false);
-  }
   async function addPayment(e) {
     e.preventDefault();
     setBusy(true);
