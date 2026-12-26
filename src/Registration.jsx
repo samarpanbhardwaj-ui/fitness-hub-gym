@@ -113,11 +113,11 @@ export default function Registration() {
             <p>Your membership has been registered successfully.</p>
 
             <p>
-              Amount received: <strong>{money(successData.amount_paid)}</strong>
+              Amount received: <strong>{money(successData.amount_paid ?? selectedPlan?.price ?? 0)}</strong>
             </p>
 
             <p>
-              Remaining balance: <strong>{money(successData.balance)}</strong>
+              Remaining balance: <strong>{money(successData.balance ?? 0)}</strong>
             </p>
 
             <p>
