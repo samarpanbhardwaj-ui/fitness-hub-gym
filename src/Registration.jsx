@@ -15,7 +15,6 @@ export default function Registration() {
   ).get("register");
 
   const [gymName, setGymName] = useState("FITNESS HUB");
-  const [gymId, setGymId] = useState("");
   const [plans, setPlans] = useState([]);
   const [form, setForm] = useState({
     full_name: "",
@@ -49,7 +48,6 @@ export default function Registration() {
 
         if (error) throw error;
         setGymName(data?.gym_name || "FITNESS HUB");
-        setGymId(data?.gym_id || "");
         setPlans(Array.isArray(data?.plans) ? data.plans : []);
       } catch (loadError) {
         setError(loadError.message || "Unable to load registration details.");
@@ -88,7 +86,7 @@ export default function Registration() {
       const { data, error } = await supabase.rpc(
         "submit_member_registration",
         {
-          p_gym_id: gymId,
+          p_registration_token: token,
           p_full_name: form.full_name.trim(),
           p_phone: form.phone,
           p_plan_id: form.plan_id,
