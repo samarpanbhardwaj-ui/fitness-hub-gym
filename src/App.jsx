@@ -30,6 +30,31 @@ const money = n => new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0
 }).format(Number(n || 0));
 
+function downloadCsv(filename, rows) {
+  if (!rows.length) {
+    window.alert("There is no data to export yet.");
+    return;
+  }
+  const columns = Object.keys(rows[0]);
+  const escapeCell = value => {
+    const text = value == null ? "" : String(value);
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
+  const csv = [
+    columns.map(escapeCell).join(","),
+    ...rows.map(row => columns.map(key => escapeCell(row[key])).join(","))
+  ].join("\\r\\n");
+  const blob = new Blob(["\\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 function DashboardApp() {
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState("");
@@ -160,6 +185,43 @@ setRegistrationToken(settingsData?.registration_token || "");
       setMessage(e.message);
     }
     setBusy(false);
+  }
+
+  function exportData(type) {
+    if (type === "members") {
+      downloadCsv("fitness-hub-members.csv", members.map(member => {
+        const membership = latestMembershipForMember(memberships, member.id);
+        const plan = plans.find(p => p.id === membership?.plan_id);
+        return {
+          name: member.full_name,
+          mobile: member.phone,
+          membership_code: member.membership_code,
+          plan: plan?.plan_name || "",
+          start_date: membership?.start_date || "",
+          expiry_date: membership?.end_date || "",
+          total_fee: membership?.total_fee || 0,
+          paid: membership?.amount_paid || 0,
+          balance: membership?.balance ?? (Number(membership?.total_fee || 0) - Number(membership?.amount_paid || 0)),
+          status: member.status || ""
+        };
+      }));
+    } else if (type === "payments") {
+      downloadCsv("fitness-hub-payments.csv", payments.map(payment => ({
+        date: payment.payment_date || payment.created_at,
+        member: members.find(m => m.id === payment.member_id)?.full_name || "",
+        mobile: members.find(m => m.id === payment.member_id)?.phone || "",
+        amount: payment.amount,
+        method: payment.payment_method,
+        notes: payment.notes || ""
+      })));
+    } else if (type === "attendance") {
+      downloadCsv("fitness-hub-attendance.csv", attendance.map(record => ({
+        date: record.attendance_date,
+        member: members.find(m => m.id === record.member_id)?.full_name || "",
+        mobile: members.find(m => m.id === record.member_id)?.phone || "",
+        check_in: record.check_in_at || ""
+      })));
+    }
   }
 
   async function signIn(e) {
@@ -840,9 +902,12 @@ function expiredWhatsAppReminderLink(member, membership) {
       {tab === "Members" && <section className="panel">
         <div className="panel-head">
           <h2>Members</h2>
-          <button onClick={() => setShowAdd(true)}>
-            <Plus size={16} /> Add member
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="secondary" onClick={() => exportData("members")}>Export CSV</button>
+            <button onClick={() => setShowAdd(true)}>
+              <Plus size={16} /> Add member
+            </button>
+          </div>
         </div>
         <input
   type="text"
@@ -955,19 +1020,38 @@ onRenew={m => {
         </section>
       </>}
       {tab === "Plans" && <section className="panel">
-        <h2>Membership plans</h2>
-        {plans.map(p => <div className="item" key={p.id}>
-          <b>{p.plan_name}</b>
-          <span>{money(p.price)} · {p.duration_days} days</span>
+        <div className="panel-head">
+          <h2>Membership plans</h2>
+          <button type="button" onClick={() => {
+            setEditingPlan(null);
+            setPlanForm({ plan_name: "", price: "", duration_days: "" });
+            setShowPlanForm(true);
+          }}><Plus size={16} /> Add plan</button>
+        </div>
+        {plans.map(p => <div className="item" key={p.id} style={{ alignItems: "center" }}>
+          <div>
+            <b>{p.plan_name}</b>
+            <div className="muted">{money(p.price)} · {p.duration_days} days · {p.is_active === false ? "Inactive" : "Active"}</div>
+          </div>
+          <button type="button" className="secondary" onClick={() => {
+            setEditingPlan(p);
+            setPlanForm({ plan_name: p.plan_name || "", price: String(p.price ?? ""), duration_days: String(p.duration_days ?? "") });
+            setShowPlanForm(true);
+          }}>Edit</button>
         </div>)}
         {!plans.length && <p className="muted">No plans found.</p>}
       </section>}
 
       {tab === "Payments" && <section className="panel">
-        <h2>Payment history</h2>
-        <button onClick={() => setShowPayment(true)}>
-  <Plus size={16} /> Collect payment
-</button>
+        <div className="panel-head">
+          <h2>Payment history</h2>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="secondary" onClick={() => exportData("payments")}>Export CSV</button>
+            <button onClick={() => setShowPayment(true)}>
+              <Plus size={16} /> Collect payment
+            </button>
+          </div>
+        </div>
         {payments.map(p => <div className="item" key={p.id}>
           <b>{money(p.amount)}</b>
           <span>
@@ -982,6 +1066,27 @@ onRenew={m => {
 </span>
         </div>)}
       </section>}
+{showPlanForm && <div className="modal-backdrop">
+  <form className="modal" onSubmit={savePlan}>
+    <div className="panel-head">
+      <h2>{editingPlan ? "Edit membership plan" : "Add membership plan"}</h2>
+      <button type="button" className="secondary" onClick={() => {
+        setShowPlanForm(false);
+        setEditingPlan(null);
+      }}>Close</button>
+    </div>
+    <label>Plan name
+      <input value={planForm.plan_name} onChange={e => setPlanForm({ ...planForm, plan_name: e.target.value })} required maxLength={80} />
+    </label>
+    <label>Price (₹)
+      <input type="number" min="1" step="1" value={planForm.price} onChange={e => setPlanForm({ ...planForm, price: e.target.value })} required />
+    </label>
+    <label>Duration (days)
+      <input type="number" min="1" step="1" value={planForm.duration_days} onChange={e => setPlanForm({ ...planForm, duration_days: e.target.value })} required />
+    </label>
+    <button disabled={busy}>{busy ? "Saving..." : editingPlan ? "Save changes" : "Create plan"}</button>
+  </form>
+</div>}
 {showPayment && <div className="modal-backdrop">
   <form className="modal" onSubmit={addPayment}>
     <div className="panel-head">
@@ -1028,7 +1133,10 @@ onRenew={m => {
     .filter(a => a.attendance_date === today)
     .sort((a, b) => String(b.check_in_at || "").localeCompare(String(a.check_in_at || "")));
   return <section className="panel">
-    <h2>Today's Attendance</h2>
+    <div className="panel-head">
+      <h2>Today's Attendance</h2>
+      <button type="button" className="secondary" onClick={() => exportData("attendance")}>Export CSV</button>
+    </div>
     <div className="item">
       <b>Members present today</b>
       <strong>{todayRows.length}</strong>
