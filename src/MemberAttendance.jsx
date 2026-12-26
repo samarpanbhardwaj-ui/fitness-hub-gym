@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { supabase, supabaseReady } from "./supabase";
 
 export default function MemberAttendance() {
-  const token = new URLSearchParams(window.location.search).get("attendance");
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("gym") || params.get("attendance");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,10 @@ export default function MemberAttendance() {
       setMessage(typeof data === "string" ? data : "You are marked present. Have a great workout!");
       setPhone("");
     } catch (error) {
+      if (error.message?.includes("No member found")) {
+        window.location.href = `/?register=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`;
+        return;
+      }
       setMessage(error.message || "Unable to mark attendance. Please contact reception.");
     } finally {
       setBusy(false);
@@ -45,11 +50,11 @@ export default function MemberAttendance() {
       <section style={styles.card}>
         <div style={styles.brand}>FITNESS HUB</div>
         <div style={styles.subBrand}>GYM & CARDIO</div>
-        <h1 style={styles.heading}>Member Attendance</h1>
-        <p style={styles.note}>Enter the mobile number registered with the gym.</p>
+        <h1 style={styles.heading}>Welcome to FITNESS HUB</h1>
+        <p style={styles.note}>Enter your mobile number. If you are already registered, your attendance will be marked. New visitors will be taken to registration.</p>
         <form onSubmit={submitAttendance} style={styles.form}>
           <label style={styles.label}>
-            Registered mobile number
+            Mobile number
             <input
               type="tel"
               inputMode="numeric"
@@ -57,7 +62,7 @@ export default function MemberAttendance() {
               maxLength={10}
               value={phone}
               onChange={e => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-              placeholder="10-digit mobile number"
+              placeholder="Enter your 10-digit mobile number"
               required
               style={styles.input}
             />
