@@ -3,7 +3,9 @@
 A responsive React + Supabase starter for the gym owner dashboard.
 
 ## Important status
-This is a fresh replacement starter because the original ZIP was not available in the chat. It is **not yet a complete production SaaS application**. The dashboard includes owner sign-in, member listing/creation, membership plan creation, payment history and today's attendance view. Secure public QR registration, payment reconciliation workflows, renewal automation, exports, staff invitations, receipts, notifications, backups and end-to-end production testing still need to be implemented.
+This is a fresh replacement starter because the original ZIP was not available in the chat. It is **not yet a complete production SaaS application**. The dashboard currently includes owner sign-in, member listing/creation/editing, membership plan creation/editing, payment history and collection, membership renewals, pending QR registration payment approval, QR attendance, expiry lists with manually triggered WhatsApp reminders, progress charts, and CSV exports for members, payments and attendance.
+
+Still outstanding before real production use: a full security review of RLS and cross-table gym ownership, server-side abuse protection for public QR registration, staff-role management, printable receipts, automated backups/monitoring, privacy and consent text, and end-to-end production testing.
 
 ## 1. Configure Supabase
 1. Copy `.env.example` to `.env`.
