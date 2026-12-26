@@ -5,6 +5,8 @@ import {
   CalendarCheck, LogOut, Plus, RefreshCw
 } from "lucide-react";
 import Registration from "./Registration.jsx";
+import MemberAttendance from "./MemberAttendance.jsx";
+import QRLanding from "./QRLanding.jsx";
 function localDateString(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -594,7 +596,7 @@ setRegistrationToken(settingsData?.registration_token || "");
         });
 
         if (error) throw error;
-        setMessage("Member checked in successfully!");
+        setMessage("Member marked present successfully!");
       } else {
         if (!existing || existing.check_out_at) {
           throw new Error("No open check-in found for this member.");
@@ -1117,7 +1119,7 @@ onRenew={m => {
   </form>
 </div>}
       {tab === "Attendance" && <section className="panel">
-  <h2>Member Attendance</h2>
+  <h2>Today's Attendance</h2>
 <form onSubmit={submitMemberAttendance}>
   <h3>Member Self Check-in / Check-out</h3>
 
@@ -1194,7 +1196,7 @@ onRenew={m => {
       <b>{members.find(m => m.id === a.member_id)?.full_name || "Member"}</b>
       <span>
         {new Date(a.check_in_at).toLocaleString("en-IN")}
-        {a.check_out_at ? " · Checked out" : " · Currently inside"}
+         · Present
       </span>
     </div>
   ))}
@@ -1348,7 +1350,7 @@ onRenew={m => {
     </form>
   <div className="item" style={{ marginTop: "24px" }}>
   <div>
-    <h2>Member Registration QR</h2>
+    <h2>Gym QR Code</h2>
     <p className="muted">
       Show this QR code to new members for registration.
     </p>
@@ -1359,7 +1361,7 @@ onRenew={m => {
     disabled={!registrationToken}
     onClick={() => setShowRegistrationQR(true)}
   >
-    Show Registration QR
+    Show Gym QR
   </button>
 </div>
 
@@ -1367,7 +1369,7 @@ onRenew={m => {
   <div className="modal-backdrop">
     <div className="modal">
       <div className="panel-head">
-        <h2>Registration QR Code</h2>
+        <h2>Gym QR Code</h2>
         <button
           type="button"
           className="secondary"
@@ -1378,14 +1380,14 @@ onRenew={m => {
       </div>
 
       <p className="muted">
-        Members can scan this QR code to open the registration page.
+        Members scan this single QR code to choose New Member Registration or Member Attendance.
       </p>
 
       <img
         src={`https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
-          `${window.location.origin}/?register=${registrationToken}`
+          `${window.location.origin}/?gym=${registrationToken}`
         )}`}
-        alt="Gym Registration QR Code"
+        alt="Gym Gym QR Code"
         style={{
           display: "block",
           width: "100%",
@@ -1399,7 +1401,7 @@ onRenew={m => {
 
       <a
         href={`https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
-          `${window.location.origin}/?register=${registrationToken}`
+          `${window.location.origin}/?gym=${registrationToken}`
         )}`}
         download="fitness-hub-registration-qr.png"
         className="button"
@@ -1611,10 +1613,13 @@ function MemberTable({ rows, memberships = [], plans = [], onEdit, onRenew }) {
   </div> : <p className="muted">No members to display.</p>;
 }
   export default function App() {
-  const registrationToken =
-    new URLSearchParams(window.location.search).get("register");
+  const params = new URLSearchParams(window.location.search);
+  const registrationToken = params.get("register");
+  const attendanceToken = params.get("attendance");
+  const gymToken = params.get("gym");
 
-  return registrationToken
-    ? <Registration />
-    : <DashboardApp />;
+  if (registrationToken) return <Registration />;
+  if (attendanceToken) return <MemberAttendance />;
+  if (gymToken) return <QRLanding />;
+  return <DashboardApp />;
   }
