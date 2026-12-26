@@ -682,6 +682,23 @@ function whatsappReminderLink(member, membership, daysLeft) {
   return "https://wa.me/" + phone +
     "?text=" + encodeURIComponent(message);
 }
+function expiredWhatsAppReminderLink(member, membership) {
+  let phone = String(member.whatsapp || member.phone || "")
+    .replace(/\\D/g, "");
+
+  if (phone.length === 10) phone = "91" + phone;
+  if (phone.length < 10 || phone.length > 15) return null;
+
+  const date = new Date(membership.end_date + "T00:00:00")
+    .toLocaleDateString("en-IN");
+
+  const message = "Hello " + member.full_name +
+    "! Your FITNESS HUB GYM membership expired on " + date +
+    ". It has now been expired for at least 3 days. Please contact reception to renew your membership and continue your workouts. Thank you!";
+
+  return "https://wa.me/" + phone +
+    "?text=" + encodeURIComponent(message);
+}
   const nav = [
   "Overview",
   "Members",
@@ -908,23 +925,35 @@ onRenew={m => {
         <section className="panel">
           <h2>Expired memberships</h2>
 
-          {expiredRows.length ? expiredRows.map(({ member, membership }) =>
-            <div className="item" key={membership.id} style={{ alignItems: "center", flexWrap: "wrap" }}>
+          {expiredRows.length ? expiredRows.map(({ member, membership, daysLeft }) => {
+            const expiredDays = Math.abs(daysLeft);
+            const reminderLink = expiredDays >= 3
+              ? expiredWhatsAppReminderLink(member, membership)
+              : null;
+
+            return <div className="item" key={membership.id} style={{ alignItems: "center", flexWrap: "wrap" }}>
               <div>
                 <b>{member.full_name}</b>
                 <p className="muted">
                   {member.phone} · Expired {membership.end_date}
+                  · {expiredDays} {expiredDays === 1 ? "day" : "days"} ago
                 </p>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                 <span className="status">Expired</span>
+                {reminderLink && <a
+                  className="whatsapp-button"
+                  href={reminderLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >WhatsApp Renewal Reminder</a>}
                 <button type="button" onClick={() => {
                   setRenewingMember(member);
                   setRenewalForm({ plan_id: "", amount: "", payment_method: "cash" });
                 }}>Renew</button>
               </div>
-            </div>
-          ) : <p className="muted">No expired memberships.</p>}
+            </div>;
+          }) : <p className="muted">No expired memberships.</p>}
         </section>
       </>}
       {tab === "Plans" && <section className="panel">
