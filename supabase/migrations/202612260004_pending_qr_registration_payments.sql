@@ -21,7 +21,7 @@ REVOKE EXECUTE ON FUNCTION public.submit_member_registration(uuid,text,text)
   FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.submit_member_registration(
-  p_gym_id uuid,
+  p_registration_token uuid,
   p_full_name text,
   p_phone text,
   p_plan_id uuid,
@@ -36,6 +36,7 @@ DECLARE
   v_name text := pg_catalog.btrim(p_full_name);
   v_phone text := pg_catalog.regexp_replace(p_phone, '[^0-9]', '', 'g');
   v_registration_id uuid;
+  v_gym_id uuid;
 BEGIN
   IF v_name IS NULL OR pg_catalog.length(v_name) < 2 OR pg_catalog.length(v_name) > 100 THEN
     RAISE EXCEPTION 'Enter a valid full name';
@@ -43,23 +44,27 @@ BEGIN
   IF v_phone IS NULL OR pg_catalog.length(v_phone) <> 10 THEN
     RAISE EXCEPTION 'Enter a valid 10-digit phone number';
   END IF;
+  SELECT gs.gym_id INTO v_gym_id
+  FROM public.gym_settings gs
+  WHERE gs.registration_token = p_registration_token;
+  IF v_gym_id IS NULL THEN RAISE EXCEPTION 'Invalid registration link'; END IF;
   IF p_payment_method NOT IN ('cash','upi') THEN
     RAISE EXCEPTION 'Choose Cash or UPI';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.membership_plans
-    WHERE id = p_plan_id AND gym_id = p_gym_id AND is_active = true
+    WHERE id = p_plan_id AND gym_id = v_gym_id AND is_active = true
   ) THEN
     RAISE EXCEPTION 'Invalid membership plan';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.gyms WHERE id = p_gym_id) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.gyms WHERE id = v_gym_id) THEN
     RAISE EXCEPTION 'Invalid gym';
   END IF;
 
   INSERT INTO public.member_registrations
     (gym_id, full_name, phone, status, plan_id, payment_method, payment_status)
   VALUES
-    (p_gym_id, v_name, v_phone, 'pending', p_plan_id, p_payment_method, 'pending')
+    (v_gym_id, v_name, v_phone, 'pending', p_plan_id, p_payment_method, 'pending')
   RETURNING id INTO v_registration_id;
 
   RETURN pg_catalog.jsonb_build_object(
