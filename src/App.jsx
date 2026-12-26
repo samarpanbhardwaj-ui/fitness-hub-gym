@@ -288,7 +288,7 @@ setRegistrationToken(settingsData?.registration_token || "");
       }
 
       const end = new Date(start);
-      end.setDate(end.getDate() + Number(plan.duration_days || 30));
+      end.setDate(end.getDate() + Math.max(1, Number(plan.duration_days || 30)) - 1);
 
       const { data: membership, error } = await supabase
         .from("memberships")
@@ -369,7 +369,7 @@ setRegistrationToken(settingsData?.registration_token || "");
 
       const start = new Date();
       const end = new Date(start);
-      end.setDate(end.getDate() + Number(plan.duration_days || 30));
+      end.setDate(end.getDate() + Math.max(1, Number(plan.duration_days || 30)) - 1);
 
       const paid = Number(form.amount || 0);
       const total = Number(plan.price);
