@@ -463,35 +463,45 @@ setRegistrationToken(settingsData?.registration_token || "");
     e.preventDefault();
     setBusy(true);
     setMessage("");
+    let membershipUpdated = false;
+    let membershipId = null;
+    let previousPaid = 0;
+    let nextPaid = 0;
 
     try {
-      const member = members.find(
-        m => m.id === paymentForm.member_id
-      );
+      const member = members.find(m => m.id === paymentForm.member_id);
       if (!member) throw new Error("Select a member.");
 
       const membership = latestMembershipForMember(memberships, member.id);
       if (!membership) throw new Error("Membership not found.");
 
       const amount = Number(paymentForm.amount);
-      const balance = Number(
-        membership.balance ??
-        (membership.total_fee - membership.amount_paid)
-      );
+      const total = Number(membership.total_fee || 0);
+      previousPaid = Number(membership.amount_paid || 0);
+      const balance = Math.max(0, total - previousPaid);
 
-      if (amount <= 0 || amount > balance) {
+      if (!Number.isFinite(amount) || amount <= 0 || amount > balance) {
         throw new Error("Enter a valid amount within the remaining balance.");
       }
 
-      const previousPaid = Number(membership.amount_paid || 0);
+      membershipId = membership.id;
+      nextPaid = previousPaid + amount;
 
-      const { error: updateError } = await supabase
+      // Only update if the paid amount is still what this screen loaded.
+      // This prevents two simultaneous payments from overwriting each other.
+      const { data: updatedRows, error: updateError } = await supabase
         .from("memberships")
-        .update({ amount_paid: previousPaid + amount })
+        .update({ amount_paid: nextPaid })
         .eq("id", membership.id)
-        .eq("gym_id", gym.id);
+        .eq("gym_id", gym.id)
+        .eq("amount_paid", previousPaid)
+        .select("id");
 
       if (updateError) throw updateError;
+      if (!updatedRows?.length) {
+        throw new Error("This membership balance has changed. Refresh the page and try the payment again.");
+      }
+      membershipUpdated = true;
 
       const { error: paymentError } = await supabase
         .from("payments")
@@ -505,30 +515,35 @@ setRegistrationToken(settingsData?.registration_token || "");
           notes: "Membership payment"
         });
 
-      if (paymentError) {
-        await supabase
-          .from("memberships")
-          .update({ amount_paid: previousPaid })
-          .eq("id", membership.id)
-          .eq("gym_id", gym.id);
-        throw paymentError;
-      }
+      if (paymentError) throw paymentError;
 
+      membershipUpdated = false;
       setShowPayment(false);
-      setPaymentForm({
-        member_id: "",
-        amount: "",
-        payment_method: "cash"
-      });
-
+      setPaymentForm({ member_id: "", amount: "", payment_method: "cash" });
       await loadData();
       setMessage("Payment recorded successfully!");
     } catch (error) {
-      setMessage(error.message);
-    }
+      if (membershipUpdated && membershipId) {
+        const { error: rollbackError } = await supabase
+          .from("memberships")
+          .update({ amount_paid: previousPaid })
+          .eq("id", membershipId)
+          .eq("gym_id", gym.id)
+          .eq("amount_paid", nextPaid);
 
-    setBusy(false);
+        if (rollbackError) {
+          setMessage(error.message + " The balance rollback also failed: " + rollbackError.message + ". Please refresh and verify this membership before retrying.");
+        } else {
+          setMessage(error.message + " The membership balance was restored.");
+        }
+      } else {
+        setMessage(error.message);
+      }
+    } finally {
+      setBusy(false);
+    }
   }
+
   async function markAttendance(e) {
   e.preventDefault();
   setBusy(true);
