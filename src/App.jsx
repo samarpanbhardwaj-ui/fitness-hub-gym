@@ -938,6 +938,7 @@ onRenew={m => {
                 </p>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0, whiteSpace: "nowrap" }}>
+                <span className="status" style={{ color: "#f08a8a", background: "rgba(190, 55, 55, 0.14)", border: "1px solid rgba(220, 85, 85, 0.28)" }}>Expired</span>
                 {reminderLink && <a
                   className="whatsapp-button"
                   href={reminderLink}
