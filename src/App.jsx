@@ -5,6 +5,13 @@ import {
   CalendarCheck, LogOut, Plus, RefreshCw
 } from "lucide-react";
 import Registration from "./Registration.jsx";
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function latestMembershipForMember(records, memberId) {
   return records
     .filter(item => item.member_id === memberId)
@@ -290,8 +297,8 @@ setRegistrationToken(settingsData?.registration_token || "");
         gym_id: gym.id,
         member_id: renewingMember.id,
         plan_id: plan.id,
-        start_date: start.toISOString().slice(0, 10),
-        end_date: end.toISOString().slice(0, 10),
+        start_date: localDateString(start),
+        end_date: localDateString(end),
         total_fee: total,
         amount_paid: paid,
         status: "active"
@@ -376,8 +383,8 @@ setRegistrationToken(settingsData?.registration_token || "");
         gym_id: gym.id,
         member_id: member.id,
         plan_id: plan.id,
-        start_date: start.toISOString().slice(0, 10),
-        end_date: end.toISOString().slice(0, 10),
+        start_date: localDateString(start),
+        end_date: localDateString(end),
         total_fee: total,
         amount_paid: paid,
         status: "active"
@@ -498,7 +505,7 @@ setRegistrationToken(settingsData?.registration_token || "");
     const member = members.find(m => m.id === manualMember);
     if (!member) throw new Error("Please select a member.");
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateString();
 
     const membership = latestMembershipForMember(memberships, member.id);
 
@@ -1154,7 +1161,7 @@ onRenew={m => {
     );
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateString();
   const active = members.filter(member => {
     const latest = latestMembershipForMember(memberships, member.id);
     return latest && latest.status === "active" &&
@@ -1162,7 +1169,7 @@ onRenew={m => {
   }).length;
 
   const expired = memberships.filter(m =>
-    m.end_date < new Date().toISOString().slice(0, 10)
+    m.end_date < localDateString()
   ).length;
 
   return (
