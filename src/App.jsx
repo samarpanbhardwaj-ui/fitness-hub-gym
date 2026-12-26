@@ -684,7 +684,7 @@ function whatsappReminderLink(member, membership, daysLeft) {
 }
 function expiredWhatsAppReminderLink(member, membership) {
   let phone = String(member.whatsapp || member.phone || "")
-    .replace(/\\D/g, "");
+    .replace(/\D/g, "");
 
   if (phone.length === 10) phone = "91" + phone;
   if (phone.length < 10 || phone.length > 15) return null;
