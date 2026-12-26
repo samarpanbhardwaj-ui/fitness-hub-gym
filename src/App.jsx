@@ -694,7 +694,7 @@ function expiredWhatsAppReminderLink(member, membership) {
 
   const message = "Hello " + member.full_name +
     "! Your FITNESS HUB GYM membership expired on " + date +
-    ". It has now been expired for at least 3 days. Please contact reception to renew your membership and continue your workouts. Thank you!";
+    ". Please contact reception to renew your membership and continue your workouts. Thank you!";
 
   return "https://wa.me/" + phone +
     "?text=" + encodeURIComponent(message);
@@ -927,9 +927,7 @@ onRenew={m => {
 
           {expiredRows.length ? expiredRows.map(({ member, membership, daysLeft }) => {
             const expiredDays = Math.abs(daysLeft);
-            const reminderLink = expiredDays >= 3
-              ? expiredWhatsAppReminderLink(member, membership)
-              : null;
+            const reminderLink = expiredWhatsAppReminderLink(member, membership);
 
             return <div className="item" key={membership.id} style={{ alignItems: "center", flexWrap: "wrap" }}>
               <div>
