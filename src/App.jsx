@@ -300,7 +300,6 @@ setRegistrationToken(settingsData?.registration_token || "");
           end_date: localDateString(end),
           total_fee: total,
           amount_paid: paid,
-          balance: Math.max(0, total - paid),
           status: "active"
         })
         .select("id")
@@ -403,7 +402,6 @@ setRegistrationToken(settingsData?.registration_token || "");
           end_date: localDateString(end),
           total_fee: total,
           amount_paid: paid,
-          balance: Math.max(0, total - paid),
           status: "active"
         })
         .select("id")
@@ -493,7 +491,7 @@ setRegistrationToken(settingsData?.registration_token || "");
       // This prevents two simultaneous payments from overwriting each other.
       const { data: updatedRows, error: updateError } = await supabase
         .from("memberships")
-        .update({ amount_paid: nextPaid, balance: Math.max(0, total - nextPaid) })
+        .update({ amount_paid: nextPaid })
         .eq("id", membership.id)
         .eq("gym_id", gym.id)
         .eq("amount_paid", previousPaid)
@@ -528,7 +526,7 @@ setRegistrationToken(settingsData?.registration_token || "");
       if (membershipUpdated && membershipId) {
         const { error: rollbackError } = await supabase
           .from("memberships")
-          .update({ amount_paid: previousPaid, balance: Math.max(0, total - previousPaid) })
+          .update({ amount_paid: previousPaid })
           .eq("id", membershipId)
           .eq("gym_id", gym.id)
           .eq("amount_paid", nextPaid);
