@@ -929,22 +929,21 @@ onRenew={m => {
             const expiredDays = Math.abs(daysLeft);
             const reminderLink = expiredWhatsAppReminderLink(member, membership);
 
-            return <div className="item" key={membership.id} style={{ alignItems: "center", flexWrap: "wrap" }}>
-              <div>
+            return <div className="item" key={membership.id} style={{ alignItems: "center", flexWrap: "nowrap", gap: "12px" }}>
+              <div style={{ minWidth: 0, flex: "1 1 auto" }}>
                 <b>{member.full_name}</b>
                 <p className="muted">
                   {member.phone} · Expired {membership.end_date}
                   · {expiredDays} {expiredDays === 1 ? "day" : "days"} ago
                 </p>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                <span className="status">Expired</span>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexShrink: 0, whiteSpace: "nowrap" }}>
                 {reminderLink && <a
                   className="whatsapp-button"
                   href={reminderLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                >WhatsApp Renewal Reminder</a>}
+                >WhatsApp Reminder</a>}
                 <button type="button" onClick={() => {
                   setRenewingMember(member);
                   setRenewalForm({ plan_id: "", amount: "", payment_method: "cash" });
