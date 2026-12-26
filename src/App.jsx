@@ -949,7 +949,7 @@ onRenew={m => {
       </section>}
       {tab === "Expiry" && <>
         <section className="panel">
-          <h2>Memberships expiring in the next 3 days</h2>
+          <h2>Expiring today or in the next 3 days</h2>
 
           {expiringRows.length ? expiringRows.map(({ member, membership, daysLeft }) => {
             const link = whatsappReminderLink(member, membership, daysLeft);
@@ -959,7 +959,7 @@ onRenew={m => {
                 <b>{member.full_name}</b>
                 <p className="muted">
                   {member.phone} · Expires {membership.end_date}
-                  · {daysLeft} day(s) remaining
+                  · {daysLeft === 0 ? "Expires today" : daysLeft === 1 ? "1 day remaining" : daysLeft + " days remaining"}
                 </p>
               </div>
 
