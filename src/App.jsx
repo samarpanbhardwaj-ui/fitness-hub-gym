@@ -39,6 +39,7 @@ function DashboardApp() {
   const [memberships, setMemberships] = useState([]);
   const [payments, setPayments] = useState([]);
   const [attendance, setAttendance] = useState([]);
+  const [pendingRegistrations, setPendingRegistrations] = useState([]);
   const [tab, setTab] = useState("Overview");
   const [earningsYear, setEarningsYear] = useState(new Date().getFullYear());
   const [busy, setBusy] = useState(false);
@@ -156,6 +157,11 @@ setRegistrationToken(settingsData?.registration_token || "");
       setMemberships(ms.data || []);
       setPayments(pa.data || []);
       setAttendance(a.data || []);
+      const { data: pendingData, error: pendingError } = await supabase.rpc(
+        "get_pending_member_registrations", { p_gym_id: gu.gym_id }
+      );
+      if (pendingError) throw pendingError;
+      setPendingRegistrations(pendingData || []);
     } catch (e) {
       setMessage(e.message);
     }
@@ -613,6 +619,33 @@ setRegistrationToken(settingsData?.registration_token || "");
     }
   }
 
+  async function confirmPendingRegistration(registration, paymentMethod) {
+    const confirmed = window.confirm(
+      "Have you personally verified the " + paymentMethod.toUpperCase() +
+      " payment in the gym's cash counter or bank/UPI app?"
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.rpc(
+        "confirm_member_registration_payment",
+        {
+          p_registration_id: registration.id,
+          p_payment_method: paymentMethod
+        }
+      );
+      if (error) throw error;
+      await loadData();
+      setMessage("Payment confirmed. Member and active membership created successfully.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveAttendancePin(e) {
   e.preventDefault();
 
@@ -779,6 +812,7 @@ function whatsappReminderLink(member, membership, daysLeft) {
   const nav = [
   "Overview",
   "Members",
+  "Pending Registrations",
   "Expiry",
   "Plans",
   "Payments",
@@ -947,6 +981,27 @@ onRenew={m => {
 }}
 />
       </section>}
+      {tab === "Pending Registrations" && <section className="panel">
+        <div className="panel-head">
+          <h2>Pending payment applications</h2>
+          <strong>{pendingRegistrations.length} pending</strong>
+        </div>
+        <p className="muted">Verify cash physically or confirm the UPI credit in the owner's bank/UPI app before approving. A screenshot alone is not proof of payment.</p>
+        {pendingRegistrations.length ? pendingRegistrations.map(registration => (
+          <div className="item" key={registration.id} style={{ alignItems: "center", flexWrap: "wrap" }}>
+            <div>
+              <b>{registration.full_name}</b>
+              <div className="muted">{registration.phone}</div>
+              <div className="muted">{registration.plan_name} · {money(registration.plan_price)}</div>
+              <div className="muted">Method: {String(registration.payment_method || "").toUpperCase()} · Submitted {new Date(registration.created_at).toLocaleString("en-IN")}</div>
+            </div>
+            <button disabled={busy} onClick={() => confirmPendingRegistration(registration, registration.payment_method)}>
+              {busy ? "Please wait..." : "Confirm " + String(registration.payment_method || "").toUpperCase() + " Payment"}
+            </button>
+          </div>
+        )) : <p className="muted">No pending registrations.</p>}
+      </section>}
+
       {tab === "Expiry" && <>
         <section className="panel">
           <h2>Expiring today or in the next 3 days</h2>
