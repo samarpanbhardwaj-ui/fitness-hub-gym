@@ -53,9 +53,9 @@ export default function MemberAttendance() {
       setPin("");
     } catch (error) {
       setMessage(error.message || "Unable to update attendance.");
+    } finally {
+      setBusy(false);
     }
-
-    setBusy(false);
   }
 
   return (
