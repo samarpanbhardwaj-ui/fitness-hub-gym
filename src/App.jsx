@@ -300,7 +300,6 @@ setRegistrationToken(settingsData?.registration_token || "");
           end_date: localDateString(end),
           total_fee: total,
           amount_paid: paid,
-          balance: Math.max(0, total - paid),
           status: "active"
         })
         .select("id")
@@ -403,7 +402,6 @@ setRegistrationToken(settingsData?.registration_token || "");
           end_date: localDateString(end),
           total_fee: total,
           amount_paid: paid,
-          balance: Math.max(0, total - paid),
           status: "active"
         })
         .select("id")
