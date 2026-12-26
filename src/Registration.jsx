@@ -10,15 +10,15 @@ const money = n =>
   }).format(Number(n || 0));
 
 export default function Registration() {
-  const token = new URLSearchParams(
-    window.location.search
-  ).get("register");
+  const registrationParams = new URLSearchParams(window.location.search);
+  const token = registrationParams.get("register");
+  const initialPhone = (registrationParams.get("phone") || "").replace(/\D/g, "").slice(0, 10);
 
   const [gymName, setGymName] = useState("FITNESS HUB");
   const [plans, setPlans] = useState([]);
   const [form, setForm] = useState({
     full_name: "",
-    phone: "",
+    phone: initialPhone,
     plan_id: "",
     payment_method: "cash"
   });
